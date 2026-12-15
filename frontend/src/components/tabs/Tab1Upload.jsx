@@ -6,21 +6,24 @@ const REQUIRED_FIELDS = [
   { key: "sketch_number", label: "Sketch Number" },
   { key: "main_category", label: "Main Category" },
 ];
-const DRAFT_STORAGE_KEY = "sketchbank_metadata_drafts";
-const SESSION_STORAGE_KEY = "sketchbank_upload_session";
 
-function readDrafts() {
+
+
+function readDrafts(storageKey) {
   try {
-    return JSON.parse(localStorage.getItem(DRAFT_STORAGE_KEY) || "{}");
+    return JSON.parse(localStorage.getItem(storageKey) || "{}");
   } catch {
     return {};
   }
 }
 
 export default function Tab1Upload({ userId, username }) {
+  const draftStorageKey = `sketchbank_metadata_drafts_${userId || "anon"}`;
+  const sessionStorageKey = `sketchbank_upload_session_${userId || "anon"}`;
+
   const savedSession = (() => {
     try {
-      return JSON.parse(localStorage.getItem(SESSION_STORAGE_KEY) || "{}");
+      return JSON.parse(localStorage.getItem(sessionStorageKey) || "{}");
     } catch {
       return {};
     }
@@ -99,7 +102,7 @@ setFormData((prev) => ({ ...prev, main_category: prev.main_category || data.main
         const matched = data.find((item) => item.id === preferredId) || data[0];
         setSelectedQueueItem(matched);
 
-        const drafts = readDrafts();
+        const drafts = readDrafts(draftStorageKey);
         if (drafts[matched.id]) {
           setFormData(drafts[matched.id].formData);
           if (drafts[matched.id].mode) setMode(drafts[matched.id].mode);
@@ -113,7 +116,7 @@ setFormData((prev) => ({ ...prev, main_category: prev.main_category || data.main
   // Auto-save active tab step & selected crop ID
   useEffect(() => {
     localStorage.setItem(
-      SESSION_STORAGE_KEY,
+      sessionStorageKey,
       JSON.stringify({
         subView,
         mode,
@@ -125,9 +128,9 @@ setFormData((prev) => ({ ...prev, main_category: prev.main_category || data.main
   // Auto-save current crop's form entries to localStorage
   useEffect(() => {
     if (!selectedQueueItem?.id) return;
-    const drafts = readDrafts();
+    const drafts = readDrafts(draftStorageKey);
     drafts[selectedQueueItem.id] = { formData, mode };
-    localStorage.setItem(DRAFT_STORAGE_KEY, JSON.stringify(drafts));
+    localStorage.setItem(draftStorageKey, JSON.stringify(drafts));
   }, [formData, mode, selectedQueueItem]);
 
   const loadNextSerial = async () => {
@@ -397,9 +400,9 @@ const confirmCrops = async () => {
         );
 
       // Remove saved crop from localStorage drafts
-      const drafts = readDrafts();
+      const drafts = readDrafts(draftStorageKey);
       delete drafts[selectedQueueItem.id];
-      localStorage.setItem(DRAFT_STORAGE_KEY, JSON.stringify(drafts));
+      localStorage.setItem(draftStorageKey, JSON.stringify(drafts));
 
       const updatedQueue = pendingQueue.filter((item) => item.id !== selectedQueueItem.id);
       const nextItem = updatedQueue.length > 0 ? updatedQueue[0] : null;
@@ -431,9 +434,9 @@ const handleDeletePendingCrop = async (cropToDelete, e) => {
     try {
       await api.deletePendingCrop(cropToDelete.id);
 
-      const drafts = readDrafts();
+      const drafts = readDrafts(draftStorageKey);
       delete drafts[cropToDelete.id];
-      localStorage.setItem(DRAFT_STORAGE_KEY, JSON.stringify(drafts));
+      localStorage.setItem(draftStorageKey, JSON.stringify(drafts));
 
       const updatedQueue = pendingQueue.filter((item) => item.id !== cropToDelete.id);
       setPendingQueue(updatedQueue);
@@ -784,7 +787,7 @@ const handleDeletePendingCrop = async (cropToDelete, e) => {
                     key={item.id}
                     onClick={() => {
                       setSelectedQueueItem(item);
-                      const drafts = readDrafts();
+                      const drafts = readDrafts(draftStorageKey);
                       if (drafts[item.id]) {
                         setFormData(drafts[item.id].formData);
                         if (drafts[item.id].mode) setMode(drafts[item.id].mode);

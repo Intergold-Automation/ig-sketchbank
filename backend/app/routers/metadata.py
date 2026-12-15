@@ -13,6 +13,7 @@ import threading
 from ..database.database import get_db , SessionLocal
 from ..database import models
 from ..services.embedding_service import extract_vector_from_file_path
+from ..security import get_current_user
 
 router = APIRouter(prefix="/api/metadata", tags=["Tab 1: Metadata & Queue"])
 
@@ -194,11 +195,17 @@ def get_master_dropdowns(db: Session = Depends(get_db)):
 
 
 @router.get("/pending-products")
-def get_pending_products(db: Session = Depends(get_db)):
-    """Fetches all sketches currently waiting in the left-hand pending queue."""
+def get_pending_products(
+    db: Session = Depends(get_db),
+    current_user: models.User = Depends(get_current_user),
+):
+    """Fetches pending sketches belonging only to the currently signed-in user."""
     pending = (
         db.query(models.CroppedProduct)
-        .filter(models.CroppedProduct.status == "PENDING")
+        .filter(
+            models.CroppedProduct.status == "PENDING",
+            models.CroppedProduct.created_by_user_id == current_user.id,
+        )
         .order_by(models.CroppedProduct.id.asc())
         .all()
     )
@@ -215,15 +222,23 @@ def get_pending_products(db: Session = Depends(get_db)):
 
 
 @router.post("/submit")
-def submit_metadata(payload: SubmitCockpitMetadata,background_tasks: BackgroundTasks, db: Session = Depends(get_db)):
+def submit_metadata(
+    payload: SubmitCockpitMetadata,
+    background_tasks: BackgroundTasks,
+    db: Session = Depends(get_db),
+    current_user: models.User = Depends(get_current_user),
+):
     """Saves metadata, generates multi-user-safe sketch number, activates sketch, and generates embedding."""
     cropped = (
         db.query(models.CroppedProduct)
-        .filter(models.CroppedProduct.id == payload.cropped_product_id)
+        .filter(
+            models.CroppedProduct.id == payload.cropped_product_id,
+            models.CroppedProduct.created_by_user_id == current_user.id,
+        )
         .first()
     )
     if not cropped:
-        raise HTTPException(status_code=404, detail="Cropped sketch not found.")
+        raise HTTPException(status_code=404, detail="Cropped sketch not found in your queue.")
 
     if not (payload.main_category or "").strip():
         raise HTTPException(status_code=400, detail="Main Category is compulsory.")
@@ -309,8 +324,8 @@ def submit_metadata(payload: SubmitCockpitMetadata,background_tasks: BackgroundT
         )
 
     audit = models.AuditLog(
-        user_id=payload.user_id,
-        username=payload.username,
+        user_id=current_user.id,
+        username=current_user.username,
         action="ACTIVATE_SKETCH",
         style_number=final_style,
         details=f"Tagged {payload.main_category} sketch #{cropped.id} ({final_sketch})",
@@ -331,6 +346,7 @@ def update_product_metadata(
     metadata_id: int,
     payload: SubmitCockpitMetadata,
     db: Session = Depends(get_db),
+    current_user: models.User = Depends(get_current_user),
 ):
     """Updates an existing active product's metadata (including exclusivity on Edit Details)."""
     record = (
@@ -375,11 +391,11 @@ def update_product_metadata(
     record.updated_at = datetime.now(timezone.utc)
 
     audit = models.AuditLog(
-        user_id=payload.user_id,
-        username=payload.username,
+        user_id=current_user.id,
+        username=current_user.username,
         action="UPDATE_METADATA",
         style_number=record.style_number,
-        details=f"Updated metadata for style {record.style_number} by {payload.username}",
+        details=f"Updated metadata for style {record.style_number} by {current_user.username}",
     )
     db.add(audit)
 

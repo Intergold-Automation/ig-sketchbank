@@ -15,6 +15,7 @@ load_dotenv()
 from ..database.database import get_db
 from ..database import models
 from ..services.vision import detect_sketches
+from ..security import get_current_user
 
 router = APIRouter(prefix="/api/ingestion", tags=["Tab 1: Ingestion & Autocropping"])
 
@@ -48,8 +49,8 @@ class ConfirmCropsRequest(BaseModel):
 @router.post("/upload")
 async def upload_file(
     file: UploadFile = File(...),
-    user_id: Optional[int] = Query(None),
-    db: Session = Depends(get_db)
+    db: Session = Depends(get_db),
+    current_user: models.User = Depends(get_current_user),
 ):
     ext = file.filename.split(".")[-1].lower()
     if ext not in ["pdf", "png", "jpg", "jpeg"]:
@@ -58,7 +59,6 @@ async def upload_file(
     unique_filename = f"{uuid.uuid4().hex[:8]}_{file.filename}"
     saved_file_path = os.path.normpath(os.path.join(RAW_UPLOADS_DIR, unique_filename))
 
-    # Force Windows to create raw_uploads on T: drive right before writing
     os.makedirs(os.path.dirname(saved_file_path), exist_ok=True)
 
     with open(saved_file_path, "wb+") as buffer:
@@ -67,7 +67,7 @@ async def upload_file(
     upload_record = models.UploadedPDF(
         file_name=file.filename,
         file_path=saved_file_path,
-        uploaded_by_user_id=user_id
+        uploaded_by_user_id=current_user.id
     )
     db.add(upload_record)
     db.commit()
@@ -111,7 +111,16 @@ async def upload_file(
     }
 
 @router.post("/confirm-crops")
-async def confirm_crops(payload: ConfirmCropsRequest, db: Session = Depends(get_db)):
+async def confirm_crops(
+    payload: ConfirmCropsRequest,
+    db: Session = Depends(get_db),
+    current_user: models.User = Depends(get_current_user),
+):
+    if payload.file_id:
+        pdf_rec = db.query(models.UploadedPDF).filter(models.UploadedPDF.id == payload.file_id).first()
+        if pdf_rec and pdf_rec.uploaded_by_user_id not in (None, current_user.id):
+            raise HTTPException(status_code=403, detail="You can only confirm crops for your own uploads.")
+
     if not os.path.exists(payload.page_image_path):
         raise HTTPException(status_code=404, detail="Source page image not found on server.")
 
@@ -130,10 +139,8 @@ async def confirm_crops(payload: ConfirmCropsRequest, db: Session = Depends(get_
         cropped = full_page.crop((box.x1, box.y1, box.x2, box.y2))
         crop_filename = f"crop_{uuid.uuid4().hex[:8]}.png"
         crop_path = os.path.normpath(os.path.join(CROPPED_DIR, crop_filename))
-        
-        # Ensure cropped_products folder exists on T: drive before saving
+
         os.makedirs(os.path.dirname(crop_path), exist_ok=True)
-        
         cropped.save(crop_path, "PNG")
 
         crop_entry = models.CroppedProduct(
@@ -141,7 +148,7 @@ async def confirm_crops(payload: ConfirmCropsRequest, db: Session = Depends(get_
             page_number=payload.page_number,
             cropped_image_path=crop_path,
             status="PENDING",
-            created_by_user_id=payload.user_id
+            created_by_user_id=current_user.id
         )
         db.add(crop_entry)
         db.flush()
@@ -179,10 +186,17 @@ def rotate_page(req: RotatePageRequest):
     }
     
 @router.delete("/pending-crops/{crop_id}")
-def delete_pending_crop(crop_id: int, db: Session = Depends(get_db)):
+def delete_pending_crop(
+    crop_id: int,
+    db: Session = Depends(get_db),
+    current_user: models.User = Depends(get_current_user),
+):
     crop = (
         db.query(models.CroppedProduct)
-        .filter(models.CroppedProduct.id == crop_id)
+        .filter(
+            models.CroppedProduct.id == crop_id,
+            models.CroppedProduct.created_by_user_id == current_user.id,
+        )
         .first()
     )
     if not crop:
