@@ -146,23 +146,24 @@ setFormData((prev) => ({ ...prev, main_category: prev.main_category || data.main
 
   // --- SUB-VIEW 1: FILE UPLOAD ---
   const handleFileUpload = async (e) => {
-    const file = e.target.files?.[0];
-    if (!file) return;
+  const files = Array.from(e.target.files || []);
+  if (files.length === 0) return;
 
-    setIsUploading(true);
-    try {
-      const data = await api.uploadSketchFile(file, userId);
-      setUploadData(data);
-      setCurrentPageIdx(0);
-      setCurrentBoxes(data.pages[0]?.boxes || []);
-      setImgDimensions(null);
-      setSubView("review");
-    } catch (err) {
-      alert("Error uploading file: " + err.message);
-    } finally {
-      setIsUploading(false);
-    }
-  };
+  setIsUploading(true);
+  try {
+    const data = await api.uploadSketchFile(files);
+    setUploadData(data);
+    setCurrentPageIdx(0);
+    setCurrentBoxes(data.pages[0]?.boxes || []);
+    setImgDimensions(null);
+    setSubView("review");
+  } catch (err) {
+    alert("Error uploading files: " + err.message);
+  } finally {
+    setIsUploading(false);
+    e.target.value = "";
+  }
+};
 
   // --- SUB-VIEW 2: REVIEW CANVAS & MANUAL BOX DRAWING ---
   const activePage = uploadData?.pages[currentPageIdx];
@@ -318,13 +319,13 @@ const confirmCrops = async () => {
 
     try {
       await api.confirmCrops({
-        file_id: uploadData?.file_id,
-        page_number: activePage.page_number,
-        page_image_path: activePage.page_image_path,
-        boxes: currentBoxes,
-        erase_points: erasePoints,
-        user_id: userId,
-      });
+     file_id: activePage.file_id ?? uploadData?.file_id,
+     page_number: activePage.page_number,
+     page_image_path: activePage.page_image_path,
+     boxes: currentBoxes,
+     erase_points: erasePoints,
+     user_id: userId,
+   });
 
       await loadPendingQueue();
 
@@ -525,6 +526,7 @@ const handleDeletePendingCrop = async (cropToDelete, e) => {
             <input
               type="file"
               accept=".pdf,.png,.jpg,.jpeg"
+              multiple
               onChange={handleFileUpload}
               disabled={isUploading}
               className="hidden"
@@ -540,7 +542,7 @@ const handleDeletePendingCrop = async (cropToDelete, e) => {
           <div>
             <div className="flex flex-wrap items-center gap-2">
               <h3 className="text-sm font-bold text-slate-900">
-                Review Detections (Page {activePage.page_number} ({uploadData?.total_pages} unconfirmed left))
+                Review Detections — {activePage.source_filename || "Document"} (Page {activePage.page_number} • {uploadData?.total_pages} unconfirmed left)
               </h3>
               <div className="flex items-center gap-1">
                 <button

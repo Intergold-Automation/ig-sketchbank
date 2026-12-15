@@ -135,12 +135,17 @@ export const api = {
   },
 
   // --- 3. INGESTION & CROPPING (Tab 1) ---
-  uploadSketchFile(file, userId) {
+  uploadSketchFile(files) {
     const formData = new FormData();
-    formData.append("file", file);
-    const query = buildQuery({ user_id: userId });
+    const fileList = Array.isArray(files)
+      ? files
+      : files instanceof FileList
+      ? Array.from(files)
+      : [files];
 
-    return request(`/api/ingestion/upload${query}`, {
+    fileList.forEach((f) => formData.append("files", f));
+
+    return request("/api/ingestion/upload", {
       method: "POST",
       body: formData,
     });

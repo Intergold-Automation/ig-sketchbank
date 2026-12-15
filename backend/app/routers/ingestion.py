@@ -48,66 +48,77 @@ class ConfirmCropsRequest(BaseModel):
 
 @router.post("/upload")
 async def upload_file(
-    file: UploadFile = File(...),
+    files: List[UploadFile] = File(...),
     db: Session = Depends(get_db),
     current_user: models.User = Depends(get_current_user),
 ):
-    ext = file.filename.split(".")[-1].lower()
-    if ext not in ["pdf", "png", "jpg", "jpeg"]:
-        raise HTTPException(status_code=400, detail="Only PDF, PNG, JPG, and JPEG files are supported.")
-
-    unique_filename = f"{uuid.uuid4().hex[:8]}_{file.filename}"
-    saved_file_path = os.path.normpath(os.path.join(RAW_UPLOADS_DIR, unique_filename))
-
-    os.makedirs(os.path.dirname(saved_file_path), exist_ok=True)
-
-    with open(saved_file_path, "wb+") as buffer:
-        shutil.copyfileobj(file.file, buffer)
-
-    upload_record = models.UploadedPDF(
-        file_name=file.filename,
-        file_path=saved_file_path,
-        uploaded_by_user_id=current_user.id
-    )
-    db.add(upload_record)
-    db.commit()
-    db.refresh(upload_record)
+    if not files:
+        raise HTTPException(status_code=400, detail="No files provided.")
 
     page_results = []
-    if ext == "pdf":
-        pages = convert_from_path(
-    saved_file_path,
-    dpi=150,
-    poppler_path=POPPLER_BIN if os.path.exists(POPPLER_BIN) else None,
-)
-    else:
-        pages = [Image.open(saved_file_path).convert("RGB")]
+    first_file_id = None
 
-    for page_num, page_image in enumerate(pages, start=1):
-        print(f"[Ingestion] Detecting sketches on page {page_num}/{len(pages)}...")
-        temp_page_name = f"{upload_record.id}_page_{page_num}.png"
-        temp_page_path = os.path.normpath(os.path.join(TEMP_PAGES_DIR, temp_page_name))
-        
-        # Force Windows to create temp_pages on T: drive right before writing
-        os.makedirs(os.path.dirname(temp_page_path), exist_ok=True)
-        page_image.save(temp_page_path, "PNG")
+    for file in files:
+        ext = file.filename.split(".")[-1].lower() if "." in file.filename else ""
+        if ext not in ["pdf", "png", "jpg", "jpeg"]:
+            raise HTTPException(
+                status_code=400,
+                detail=f"Unsupported file '{file.filename}'. Only PDF, PNG, JPG, and JPEG are allowed.",
+            )
 
-        detected_boxes = detect_sketches(page_image)
+        unique_filename = f"{uuid.uuid4().hex[:8]}_{file.filename}"
+        saved_file_path = os.path.normpath(os.path.join(RAW_UPLOADS_DIR, unique_filename))
+        os.makedirs(os.path.dirname(saved_file_path), exist_ok=True)
 
-        page_results.append({
-            "page_number": page_num,
-            "page_image_path": temp_page_path,
-            "page_image_url": f"/storage/temp_pages/{temp_page_name}",
-            "original_width": page_image.width,
-            "original_height": page_image.height,
-            "boxes": detected_boxes
-        })
+        with open(saved_file_path, "wb+") as buffer:
+            shutil.copyfileobj(file.file, buffer)
+
+        upload_record = models.UploadedPDF(
+            file_name=file.filename,
+            file_path=saved_file_path,
+            uploaded_by_user_id=current_user.id,
+        )
+        db.add(upload_record)
+        db.commit()
+        db.refresh(upload_record)
+
+        if first_file_id is None:
+            first_file_id = upload_record.id
+
+        if ext == "pdf":
+            pages = convert_from_path(
+                saved_file_path,
+                dpi=150,
+                poppler_path=POPPLER_BIN if os.path.exists(POPPLER_BIN) else None,
+            )
+        else:
+            pages = [Image.open(saved_file_path).convert("RGB")]
+
+        for page_num, page_image in enumerate(pages, start=1):
+            print(f"[Ingestion] Detecting sketches on '{file.filename}' page {page_num}/{len(pages)}...")
+            temp_page_name = f"{upload_record.id}_page_{page_num}.png"
+            temp_page_path = os.path.normpath(os.path.join(TEMP_PAGES_DIR, temp_page_name))
+
+            os.makedirs(os.path.dirname(temp_page_path), exist_ok=True)
+            page_image.save(temp_page_path, "PNG")
+
+            detected_boxes = detect_sketches(page_image)
+
+            page_results.append({
+                "file_id": upload_record.id,
+                "source_filename": file.filename,
+                "page_number": page_num,
+                "page_image_path": temp_page_path,
+                "page_image_url": f"/storage/temp_pages/{temp_page_name}",
+                "original_width": page_image.width,
+                "original_height": page_image.height,
+                "boxes": detected_boxes,
+            })
 
     return {
-        "file_id": upload_record.id,
-        "filename": file.filename,
+        "file_id": first_file_id,
         "total_pages": len(page_results),
-        "pages": page_results
+        "pages": page_results,
     }
 
 @router.post("/confirm-crops")
