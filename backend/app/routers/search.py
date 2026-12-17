@@ -1,13 +1,16 @@
 # backend/app/routers/search.py
 import os
+from typing import Optional
+
 from fastapi import APIRouter, Depends, Query
+from sqlalchemy import String, cast, or_
 from sqlalchemy.orm import Session
-from sqlalchemy import or_, cast, String
-from typing import Optional, List
-from ..database.database import get_db
+
 from ..database import models
+from ..database.database import get_db
 
 router = APIRouter(prefix="/api/search", tags=["Catalog & Textual Search"])
+
 
 @router.get("/products")
 def search_products(
@@ -17,7 +20,7 @@ def search_products(
     metal_type: Optional[str] = Query(None),
     diamond_type: Optional[str] = Query(None),
     creative_designer: Optional[str] = Query(None),
-    customer_name: Optional[str] = Query(None),
+    customer_number: Optional[str] = Query(None),
     market: Optional[str] = Query(None),
     is_exclusive: Optional[bool] = Query(None),
     page: int = Query(1, ge=1),
@@ -30,7 +33,6 @@ def search_products(
         .filter(models.CroppedProduct.status == "ACTIVE")
     )
 
-    # 1. Global Keyword Search
     if q and q.strip():
         term = f"%{q.strip()}%"
         query = query.filter(
@@ -39,12 +41,10 @@ def search_products(
                 models.ProductMetadata.sketch_number.ilike(term),
                 models.ProductMetadata.collection.ilike(term),
                 models.ProductMetadata.remarks.ilike(term),
-                models.ProductMetadata.customer_name.ilike(term),
                 models.ProductMetadata.customer_number.ilike(term),
             )
         )
 
-    # 2. Strict Attribute Filters
     if main_category:
         query = query.filter(models.ProductMetadata.main_category == main_category)
     if metal_type:
@@ -53,18 +53,15 @@ def search_products(
         query = query.filter(models.ProductMetadata.diamond_type == diamond_type)
     if creative_designer:
         query = query.filter(models.ProductMetadata.creative_designer == creative_designer)
-    if customer_name:
-        query = query.filter(models.ProductMetadata.customer_name == customer_name)
+    if customer_number:
+        query = query.filter(models.ProductMetadata.customer_number == customer_number)
     if market:
         query = query.filter(models.ProductMetadata.market == market)
     if is_exclusive is not None:
         query = query.filter(models.ProductMetadata.is_exclusive == is_exclusive)
-
-    # 3. JSON Array Filters (e.g., categories)
     if category:
         query = query.filter(cast(models.ProductMetadata.categories, String).ilike(f'%"{category}"%'))
 
-    # Pagination & Ordering
     total_count = query.count()
     results = (
         query.order_by(models.ProductMetadata.updated_at.desc())
@@ -78,8 +75,13 @@ def search_products(
         items.append({
             "metadata_id": meta.id,
             "cropped_product_id": cropped.id,
-            "style_number": meta.style_number,
             "sketch_number": meta.sketch_number,
+            "style_number": meta.style_number,
+            "sketch_date": meta.sketch_date.isoformat() if meta.sketch_date else None,
+            "grade": meta.grade,
+            "is_backlog": meta.is_backlog,
+            "initiation_type": meta.initiation_type,
+            "initiation_trigger": meta.initiation_trigger,
             "main_category": meta.main_category,
             "categories": meta.categories or [],
             "subcategory_1": meta.subcategory_1 or [],
@@ -98,13 +100,13 @@ def search_products(
             "total_weight_1": meta.total_weight_1,
             "total_weight_designer_2": meta.total_weight_designer_2,
             "total_weight_2": meta.total_weight_2,
-            "customer_name": meta.customer_name,
             "customer_number": meta.customer_number,
             "market": meta.market,
             "is_exclusive": meta.is_exclusive,
             "collection": meta.collection,
             "remarks": meta.remarks,
             "assets": meta.assets or {},
+            "additional_photos": meta.additional_photos or {},
             "image_url": f"/storage/cropped_products/{os.path.basename(cropped.cropped_image_path)}",
             "updated_at": meta.updated_at.isoformat() if meta.updated_at else None,
         })

@@ -1,3 +1,4 @@
+// frontend/src/components/tabs/ImageSimilarity.jsx
 import React, { useState, useEffect, useRef } from "react";
 import {
   UploadCloud,
@@ -120,6 +121,10 @@ export default function ImageSimilarity() {
 
   const canSearch =
     searchMode === "image" ? Boolean(selectedFile) : Boolean(textPrompt.trim());
+
+  const comparedTitle = comparedProduct
+    ? comparedProduct.style_number || comparedProduct.sketch_number || "Sketch"
+    : "";
 
   return (
     <div className="flex h-full min-h-[calc(100vh-80px)] bg-[#F8FAFC]">
@@ -246,7 +251,7 @@ export default function ImageSimilarity() {
           className="w-full py-2.5 bg-[#2563EB] hover:bg-blue-700 text-white rounded-xl text-xs font-bold shadow-md transition disabled:opacity-40 disabled:cursor-not-allowed flex items-center justify-center gap-2"
         >
           {loading ? (
-            <>Computing 768D SigLIP 2 Vectors...</>
+            <>Searching SigLIP 2 Vectors...</>
           ) : (
             <>
               <Sparkles className="w-4 h-4" />
@@ -405,7 +410,7 @@ export default function ImageSimilarity() {
                 <ArrowRightLeft className="w-5 h-5 text-[#2563EB]" />
                 <h3 className="text-sm font-bold text-slate-900">
                   Match Inspection:{" "}
-                  <span className="text-[#2563EB]">{comparedProduct.style_number}</span>
+                  <span className="text-[#2563EB]">{comparedTitle}</span>
                 </h3>
               </div>
               <button
@@ -471,7 +476,9 @@ export default function ImageSimilarity() {
                 <div className="w-full text-xs text-slate-700 space-y-1">
                   <div className="flex justify-between">
                     <span className="text-slate-400">Style #:</span>
-                    <span className="font-bold text-[#2563EB]">{comparedProduct.style_number}</span>
+                    <span className="font-bold text-[#2563EB]">
+                      {comparedProduct.style_number || "-"}
+                    </span>
                   </div>
                   <div className="flex justify-between">
                     <span className="text-slate-400">Sketch #:</span>

@@ -1,14 +1,16 @@
 # backend/app/routers/reports.py
-from fastapi import APIRouter, Depends, Query
-from sqlalchemy.orm import Session
-from sqlalchemy import func, desc
+from datetime import datetime, time, timedelta, timezone
 from typing import Optional
-from datetime import datetime, timezone, timedelta, time
 
-from ..database.database import get_db
+from fastapi import APIRouter, Depends, Query
+from sqlalchemy import desc, func
+from sqlalchemy.orm import Session
+
 from ..database import models
+from ..database.database import get_db
 
-router = APIRouter(prefix="/api/reports", tags=["Tab 6: Productivity Reports"])
+router = APIRouter(prefix="/api/reports", tags=["Productivity Reports"])
+
 
 @router.get("/productivity")
 def get_productivity_report(
@@ -21,7 +23,6 @@ def get_productivity_report(
     start_dt = None
     end_dt = now
 
-    # Determine date boundaries
     if start_date and end_date:
         try:
             start_dt = datetime.combine(datetime.fromisoformat(start_date).date(), time.min).replace(tzinfo=timezone.utc)
@@ -37,7 +38,6 @@ def get_productivity_report(
     elif time_range == "all_time":
         start_dt = None
 
-    # Base query for created products in the timeframe
     base_prod = db.query(models.ProductMetadata)
     base_audit = db.query(models.AuditLog)
 
@@ -48,13 +48,20 @@ def get_productivity_report(
         base_prod = base_prod.filter(models.ProductMetadata.created_at <= end_dt)
         base_audit = base_audit.filter(models.AuditLog.created_at <= end_dt)
 
-    # 1. High-Level KPI Stat Cards
+    # 1. KPI Summary
     total_tagged = base_prod.count()
-    pending_queue_count = db.query(models.CroppedProduct).filter(models.CroppedProduct.status == "PENDING").count()
+    pending_queue_count = (
+        db.query(models.CroppedProduct)
+        .filter(models.CroppedProduct.status == "PENDING")
+        .count()
+    )
     total_edits = base_audit.filter(models.AuditLog.action == "UPDATE_METADATA").count()
 
     top_designer_row = (
-        base_prod.with_entities(models.ProductMetadata.creative_designer, func.count(models.ProductMetadata.id))
+        base_prod.with_entities(
+            models.ProductMetadata.creative_designer,
+            func.count(models.ProductMetadata.id),
+        )
         .filter(models.ProductMetadata.creative_designer.isnot(None))
         .group_by(models.ProductMetadata.creative_designer)
         .order_by(desc(func.count(models.ProductMetadata.id)))
@@ -62,7 +69,7 @@ def get_productivity_report(
     )
     top_designer = top_designer_row[0] if top_designer_row else "N/A"
 
-    # 2. Designer Output Breakdown (Leaderboard)
+    # 2. Designer Leaderboard
     designer_rows = (
         base_prod.with_entities(
             models.ProductMetadata.creative_designer,
@@ -74,7 +81,11 @@ def get_productivity_report(
         .all()
     )
     designer_leaderboard = [
-        {"designer": row[0], "count": row[1], "share_pct": round((row[1] / total_tagged * 100), 1) if total_tagged > 0 else 0}
+        {
+            "designer": row[0],
+            "count": row[1],
+            "share_pct": round((row[1] / total_tagged * 100), 1) if total_tagged > 0 else 0,
+        }
         for row in designer_rows
     ]
 
@@ -90,18 +101,22 @@ def get_productivity_report(
         .all()
     )
     category_breakdown = [
-        {"category": row[0], "count": row[1], "share_pct": round((row[1] / total_tagged * 100), 1) if total_tagged > 0 else 0}
+        {
+            "category": row[0],
+            "count": row[1],
+            "share_pct": round((row[1] / total_tagged * 100), 1) if total_tagged > 0 else 0,
+        }
         for row in category_rows
     ]
 
-    # 4. Customer Breakdown
+    # 4. Customer Number Breakdown
     customer_rows = (
         base_prod.with_entities(
-            models.ProductMetadata.customer_name,
+            models.ProductMetadata.customer_number,
             func.count(models.ProductMetadata.id).label("count"),
         )
-        .filter(models.ProductMetadata.customer_name.isnot(None))
-        .group_by(models.ProductMetadata.customer_name)
+        .filter(models.ProductMetadata.customer_number.isnot(None))
+        .group_by(models.ProductMetadata.customer_number)
         .order_by(desc("count"))
         .all()
     )
@@ -110,7 +125,7 @@ def get_productivity_report(
         for row in customer_rows
     ]
 
-    # 5. Production Output Timeline (Aggregated by Day)
+    # 5. Daily Production Timeline
     timeline_rows = (
         base_prod.with_entities(
             func.date(models.ProductMetadata.created_at).label("day"),

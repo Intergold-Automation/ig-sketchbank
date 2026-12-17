@@ -2,16 +2,20 @@
 import React, { useState, useEffect } from "react";
 import { api } from "../../services/api";
 
+const ALLOWED_ROLES = [
+  { value: "designer", label: "Designer" },
+  { value: "admin", label: "Admin" },
+];
+
 export default function AdminUsers({ currentUserId }) {
   const [users, setUsers] = useState([]);
-  const [roles, setRoles] = useState([]);
   const [loading, setLoading] = useState(true);
   const [banner, setBanner] = useState({ type: "", text: "" });
 
   // Create user form state
   const [newUsername, setNewUsername] = useState("");
   const [newPassword, setNewPassword] = useState("");
-  const [newRoleId, setNewRoleId] = useState("");
+  const [newRole, setNewRole] = useState("designer");
   const [creating, setCreating] = useState(false);
 
   // Password reset modal state
@@ -27,19 +31,11 @@ export default function AdminUsers({ currentUserId }) {
     setTimeout(() => setBanner({ type: "", text: "" }), 4500);
   };
 
-  const fetchData = async () => {
+  const fetchUsers = async () => {
     setLoading(true);
     try {
-      const [userList, roleList] = await Promise.all([
-        api.getAdminUsers(),
-        api.getAdminRoles(),
-      ]);
+      const userList = await api.getAdminUsers();
       setUsers(userList);
-      setRoles(roleList);
-      if (roleList.length > 0 && !newRoleId) {
-        const designerRole = roleList.find((r) => r.role_name.toLowerCase() === "designer");
-        setNewRoleId(String(designerRole ? designerRole.id : roleList[0].id));
-      }
     } catch (err) {
       showBanner("error", err.message);
     } finally {
@@ -48,7 +44,7 @@ export default function AdminUsers({ currentUserId }) {
   };
 
   useEffect(() => {
-    fetchData();
+    fetchUsers();
   }, []);
 
   const handleCreateUser = async (e) => {
@@ -58,11 +54,12 @@ export default function AdminUsers({ currentUserId }) {
       const res = await api.createAdminUser({
         username: newUsername,
         password: newPassword,
-        role_id: Number(newRoleId),
+        role: newRole,
       });
       setUsers((prev) => [...prev, res.user]);
       setNewUsername("");
       setNewPassword("");
+      setNewRole("designer");
       showBanner("success", `User "${res.user.username}" created.`);
     } catch (err) {
       showBanner("error", err.message);
@@ -74,8 +71,7 @@ export default function AdminUsers({ currentUserId }) {
   const handleToggleStatus = async (targetUser) => {
     setBusyUserId(targetUser.id);
     try {
-      const nextStatus = !targetUser.is_active;
-      const res = await api.toggleUserStatus(targetUser.id, nextStatus);
+      const res = await api.toggleUserStatus(targetUser.id, !targetUser.is_active);
       setUsers((prev) =>
         prev.map((u) => (u.id === targetUser.id ? { ...u, is_active: res.is_active } : u))
       );
@@ -182,8 +178,6 @@ export default function AdminUsers({ currentUserId }) {
               />
             </div>
 
-            
-
             <div className="space-y-1">
               <label className="text-xs font-semibold text-slate-600 uppercase tracking-wider">
                 Initial Password *
@@ -204,14 +198,14 @@ export default function AdminUsers({ currentUserId }) {
                 Role *
               </label>
               <select
-                value={newRoleId}
-                onChange={(e) => setNewRoleId(e.target.value)}
+                value={newRole}
+                onChange={(e) => setNewRole(e.target.value)}
                 required
                 className="w-full px-3 py-2 bg-slate-50 border border-slate-300 rounded-lg text-sm text-slate-900 focus:outline-none focus:border-blue-600 focus:bg-white"
               >
-                {roles.map((r) => (
-                  <option key={r.id} value={r.id}>
-                    {r.role_name}
+                {ALLOWED_ROLES.map((r) => (
+                  <option key={r.value} value={r.value}>
+                    {r.label}
                   </option>
                 ))}
               </select>
@@ -234,7 +228,7 @@ export default function AdminUsers({ currentUserId }) {
               Registered Users
             </h3>
             <button
-              onClick={fetchData}
+              onClick={fetchUsers}
               className="text-xs font-semibold text-blue-600 hover:text-blue-700"
             >
               Refresh List
@@ -258,6 +252,7 @@ export default function AdminUsers({ currentUserId }) {
                   {users.map((u) => {
                     const isSelf = u.id === currentUserId;
                     const isBusy = busyUserId === u.id;
+                    const isAdminRole = (u.role || "").toLowerCase() === "admin";
                     return (
                       <tr key={u.id} className="hover:bg-slate-50/80 transition">
                         <td className="py-3.5 px-4">
@@ -269,18 +264,17 @@ export default function AdminUsers({ currentUserId }) {
                               </span>
                             )}
                           </div>
-                        
                         </td>
 
                         <td className="py-3.5 px-4">
                           <span
-                            className={`px-2.5 py-1 rounded-full text-xs font-semibold ${
-                              u.role_name.toLowerCase() === "admin"
+                            className={`px-2.5 py-1 rounded-full text-xs font-semibold capitalize ${
+                              isAdminRole
                                 ? "bg-purple-50 text-purple-700 border border-purple-200"
                                 : "bg-slate-100 text-slate-700"
                             }`}
                           >
-                            {u.role_name}
+                            {u.role}
                           </span>
                         </td>
 

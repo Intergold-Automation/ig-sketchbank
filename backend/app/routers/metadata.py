@@ -1,27 +1,29 @@
 # backend/app/routers/metadata.py
-from fastapi import APIRouter, Depends, HTTPException , BackgroundTasks
-from sqlalchemy.orm import Session
-from sqlalchemy import func, text
-from pydantic import BaseModel
-from typing import List, Optional, Dict
-import uuid
 import os
-from datetime import datetime, date, timezone
 import re
 import threading
+from datetime import date, datetime, timezone
+from typing import Dict, List, Optional
 
-from ..database.database import get_db , SessionLocal
+from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException
+from pydantic import BaseModel
+from sqlalchemy import func, text
+from sqlalchemy.orm import Session
+
 from ..database import models
+from ..database.database import SessionLocal, get_db
 from ..services.embedding_service import extract_vector_from_file_path
-from ..security import get_current_user
+from .auth import get_current_user
 
-router = APIRouter(prefix="/api/metadata", tags=["Tab 1: Metadata & Queue"])
+router = APIRouter(prefix="/api/metadata", tags=["Metadata & Queue"])
+
+_embedding_lock = threading.Lock()
 
 
-class SubmitCockpitMetadata(BaseModel):
+# --- 1. INPUT CHECKLIST ---
+
+class SketchForm(BaseModel):
     cropped_product_id: int
-    user_id: Optional[int] = None
-    username: Optional[str] = "anurag"
     is_backlog: bool = False
     sketch_number: Optional[str] = ""
     auto_generate_sketch: bool = True
@@ -30,37 +32,39 @@ class SubmitCockpitMetadata(BaseModel):
 
     style_number: Optional[str] = ""
     initiation_type: Optional[str] = "Internal"
-    initiation_trigger: Optional[str] = "Merchandiser"
-    creative_designer: Optional[str] = "Anurag"
-    concept_designer_1: Optional[str] = "Sandip"
-    concept_designer_2: Optional[str] = ""
+    initiation_trigger: Optional[str] = None
+    creative_designer: Optional[str] = None
+    concept_designer_1: Optional[str] = None
+    concept_designer_2: Optional[str] = None
 
-    main_category: str = "Ring"
+    main_category: str
     categories: List[str] = []
     subcategory_1: List[str] = []
     subcategory_2: List[str] = []
 
-    metal_type: Optional[str] = "Yellow gold"
+    metal_type: Optional[str] = None
     metal_weight: Optional[float] = None
-    diamond_type: Optional[str] = "LGD"
+    diamond_type: Optional[str] = None
     diamond_weight: Optional[float] = None
     shapes: List[str] = []
     cuts: List[str] = []
     colour_stones: List[str] = []
 
-    total_weight_designer_1: Optional[str] = "Raju"
+    total_weight_designer_1: Optional[str] = None
     total_weight_1: Optional[float] = None
-    total_weight_designer_2: Optional[str] = ""
+    total_weight_designer_2: Optional[str] = None
     total_weight_2: Optional[float] = None
 
-    customer_number: Optional[str] = ""
-    market: Optional[str] = "USA"
+    customer_number: Optional[str] = None
+    market: Optional[str] = None
     is_exclusive: bool = False
 
     collection: Optional[str] = ""
     remarks: Optional[str] = ""
     assets: Optional[Dict[str, bool]] = {}
 
+
+# --- 2. HELPERS ---
 
 def format_diamond_wt(wt: Optional[float]) -> str:
     """Converts diamond weight (e.g. 0.50 -> '050', 1.25 -> '125')."""
@@ -96,12 +100,17 @@ def build_sketch_number(
     dia_str = format_diamond_wt(diamond_weight)
     return f"SM LD {year_char}{prod_code}{serial_num:05d}-{dia_str}{sales_code}"
 
-_embedding_lock = threading.Lock()
 
 def extract_serial_from_sketch(sketch_str: str, fallback: int) -> int:
     """Extracts the 5-digit serial before '-' (e.g. 'SM LD ZE00006-050HP' -> 6)."""
     match = re.search(r"(\d{5})-", sketch_str or "")
     return int(match.group(1)) if match else fallback
+
+
+def clean_optional_text(value: Optional[str]) -> Optional[str]:
+    stripped = (value or "").strip()
+    return stripped if stripped else None
+
 
 def generate_embedding_background(cropped_product_id: int, image_path: str):
     """Runs SigLIP 2 sequentially in the background with its own DB session."""
@@ -122,7 +131,7 @@ def generate_embedding_background(cropped_product_id: int, image_path: str):
                 models.ProductEmbedding(
                     cropped_product_id=cropped_product_id,
                     embedding_vector=vector.tobytes(),
-                    model_version="siglip2-so400m-v1",
+                    model_version="siglip2-so400m-patch14-384",
                 )
             )
             db.commit()
@@ -130,24 +139,23 @@ def generate_embedding_background(cropped_product_id: int, image_path: str):
             print(f"Background embedding error for Crop #{cropped_product_id}: {e}")
         finally:
             db.close()
-            
-            
+
+
+# --- 3. ROUTES ---
+
 @router.get("/next-serial")
 def get_next_serial(db: Session = Depends(get_db)):
-    """Returns the next serial integer for live UI preview."""
     last_serial = db.query(func.max(models.ProductMetadata.serial_number)).scalar() or 0
     return {"next_serial": last_serial + 1}
 
 
 @router.get("/dropdowns/master")
 def get_master_dropdowns(db: Session = Depends(get_db)):
-    """Fetches all dropdowns, cascade hierarchies, and short codes from DB."""
     cascade_tree = {}
     main_category_codes = {}
     category_codes = {}
 
     main_cats = db.query(models.MainCategory).order_by(models.MainCategory.id.asc()).all()
-
     for mc in main_cats:
         cascade_tree[mc.name] = {}
         main_category_codes[mc.name] = mc.short_code or ""
@@ -173,10 +181,7 @@ def get_master_dropdowns(db: Session = Depends(get_db)):
                 .filter(models.Subcategory2.category_id == cat.id)
                 .all()
             ]
-            cascade_tree[mc.name][cat.name] = {
-                "sub1": sub1,
-                "sub2": sub2,
-            }
+            cascade_tree[mc.name][cat.name] = {"sub1": sub1, "sub2": sub2}
 
     return {
         "cascade": cascade_tree,
@@ -199,7 +204,6 @@ def get_pending_products(
     db: Session = Depends(get_db),
     current_user: models.User = Depends(get_current_user),
 ):
-    """Fetches pending sketches belonging only to the currently signed-in user."""
     pending = (
         db.query(models.CroppedProduct)
         .filter(
@@ -214,7 +218,7 @@ def get_pending_products(
             "id": p.id,
             "pdf_id": p.pdf_id,
             "page_number": p.page_number,
-            "image_url": f"/storage/cropped_products/{p.cropped_image_path.split(os.sep)[-1]}",
+            "image_url": f"/storage/cropped_products/{os.path.basename(p.cropped_image_path)}",
             "status": p.status,
         }
         for p in pending
@@ -223,16 +227,15 @@ def get_pending_products(
 
 @router.post("/submit")
 def submit_metadata(
-    payload: SubmitCockpitMetadata,
+    data: SketchForm,
     background_tasks: BackgroundTasks,
     db: Session = Depends(get_db),
     current_user: models.User = Depends(get_current_user),
 ):
-    """Saves metadata, generates multi-user-safe sketch number, activates sketch, and generates embedding."""
     cropped = (
         db.query(models.CroppedProduct)
         .filter(
-            models.CroppedProduct.id == payload.cropped_product_id,
+            models.CroppedProduct.id == data.cropped_product_id,
             models.CroppedProduct.created_by_user_id == current_user.id,
         )
         .first()
@@ -240,82 +243,74 @@ def submit_metadata(
     if not cropped:
         raise HTTPException(status_code=404, detail="Cropped sketch not found in your queue.")
 
-    if not (payload.main_category or "").strip():
+    if not data.main_category.strip():
         raise HTTPException(status_code=400, detail="Main Category is compulsory.")
 
-    # Lock table briefly so simultaneous LAN submissions get sequential serial numbers
+    # Lock table briefly so simultaneous submissions get unique serial numbers
     db.execute(text("LOCK TABLE product_metadata IN SHARE ROW EXCLUSIVE MODE"))
     last_serial = db.query(func.max(models.ProductMetadata.serial_number)).scalar() or 0
     next_serial = last_serial + 1
 
-    effective_date = payload.sketch_date or date.today()
-    first_cat = payload.categories[0] if payload.categories else None
+    effective_date = data.sketch_date or date.today()
+    first_cat = data.categories[0] if data.categories else None
 
-    if payload.auto_generate_sketch or not (payload.sketch_number or "").strip():
+    if data.auto_generate_sketch or not (data.sketch_number or "").strip():
         final_sketch = build_sketch_number(
             db=db,
             sketch_date=effective_date,
-            main_category_name=payload.main_category,
+            main_category_name=data.main_category,
             first_category_name=first_cat,
             serial_num=next_serial,
-            diamond_weight=payload.diamond_weight,
+            diamond_weight=data.diamond_weight,
         )
         saved_serial = next_serial
     else:
-        final_sketch = payload.sketch_number.strip()
+        final_sketch = data.sketch_number.strip()
         saved_serial = extract_serial_from_sketch(final_sketch, next_serial)
 
-    if not final_sketch:
-        raise HTTPException(status_code=400, detail="Sketch Number is compulsory.")
-
-    # Check uniqueness before inserting
     duplicate = db.query(models.ProductMetadata).filter_by(sketch_number=final_sketch).first()
     if duplicate:
         raise HTTPException(status_code=400, detail=f"Sketch number '{final_sketch}' already exists.")
 
-    final_style = (
-        payload.style_number.strip()
-        if payload.style_number and payload.style_number.strip()
-        else None
-    )
+    final_style = clean_optional_text(data.style_number)
 
-    metadata_entry = models.ProductMetadata(
-        cropped_product_id=payload.cropped_product_id,
+    entry = models.ProductMetadata(
+        cropped_product_id=data.cropped_product_id,
         serial_number=saved_serial,
         sketch_number=final_sketch,
         sketch_date=effective_date,
-        grade=payload.grade,
-        is_backlog=payload.is_backlog,
+        grade=data.grade,
+        is_backlog=data.is_backlog,
         style_number=final_style,
-        initiation_type=payload.initiation_type,
-        initiation_trigger=payload.initiation_trigger,
-        creative_designer=payload.creative_designer,
-        concept_designer_1=payload.concept_designer_1,
-        concept_designer_2=payload.concept_designer_2,
-        main_category=payload.main_category,
-        categories=payload.categories,
-        subcategory_1=payload.subcategory_1,
-        subcategory_2=payload.subcategory_2,
-        metal_type=payload.metal_type,
-        metal_weight=payload.metal_weight,
-        diamond_type=payload.diamond_type,
-        diamond_weight=payload.diamond_weight,
-        shapes=payload.shapes,
-        cuts=payload.cuts,
-        colour_stones=payload.colour_stones,
-        total_weight_designer_1=payload.total_weight_designer_1,
-        total_weight_1=payload.total_weight_1,
-        total_weight_designer_2=payload.total_weight_designer_2,
-        total_weight_2=payload.total_weight_2,
-        customer_number=payload.customer_number,
-        market=payload.market,
-        is_exclusive=payload.is_exclusive,
-        collection=payload.collection,
-        remarks=payload.remarks,
-        assets=payload.assets,
+        initiation_type=data.initiation_type,
+        initiation_trigger=data.initiation_trigger,
+        creative_designer=data.creative_designer,
+        concept_designer_1=data.concept_designer_1,
+        concept_designer_2=data.concept_designer_2,
+        main_category=data.main_category,
+        categories=data.categories,
+        subcategory_1=data.subcategory_1,
+        subcategory_2=data.subcategory_2,
+        metal_type=data.metal_type,
+        metal_weight=data.metal_weight,
+        diamond_type=data.diamond_type,
+        diamond_weight=data.diamond_weight,
+        shapes=data.shapes,
+        cuts=data.cuts,
+        colour_stones=data.colour_stones,
+        total_weight_designer_1=data.total_weight_designer_1,
+        total_weight_1=data.total_weight_1,
+        total_weight_designer_2=data.total_weight_designer_2,
+        total_weight_2=data.total_weight_2,
+        customer_number=data.customer_number,
+        market=data.market,
+        is_exclusive=data.is_exclusive,
+        collection=data.collection,
+        remarks=data.remarks,
+        assets=data.assets,
     )
 
-    db.add(metadata_entry)
+    db.add(entry)
     cropped.status = "ACTIVE"
 
     if cropped.cropped_image_path:
@@ -323,82 +318,101 @@ def submit_metadata(
             generate_embedding_background, cropped.id, cropped.cropped_image_path
         )
 
-    audit = models.AuditLog(
-        user_id=current_user.id,
-        username=current_user.username,
-        action="ACTIVATE_SKETCH",
-        style_number=final_style,
-        details=f"Tagged {payload.main_category} sketch #{cropped.id} ({final_sketch})",
+    db.add(
+        models.AuditLog(
+            user_id=current_user.id,
+            username=current_user.username,
+            action="ACTIVATE_SKETCH",
+            style_number=final_style,
+            details=f"Tagged {data.main_category} sketch #{cropped.id} ({final_sketch})",
+        )
     )
-    db.add(audit)
 
     db.commit()
     return {
         "message": "Success",
         "sketch_number": final_sketch,
         "style_number": final_style,
-        "id": metadata_entry.id,
+        "id": entry.id,
     }
 
 
 @router.put("/products/{metadata_id}")
 def update_product_metadata(
     metadata_id: int,
-    payload: SubmitCockpitMetadata,
+    data: SketchForm,
     db: Session = Depends(get_db),
     current_user: models.User = Depends(get_current_user),
 ):
-    """Updates an existing active product's metadata (including exclusivity on Edit Details)."""
-    record = (
-        db.query(models.ProductMetadata)
-        .filter(models.ProductMetadata.id == metadata_id)
-        .first()
-    )
+    record = db.query(models.ProductMetadata).filter_by(id=metadata_id).first()
     if not record:
         raise HTTPException(status_code=404, detail="Product metadata not found.")
 
-    record.sketch_number = payload.sketch_number
-    if payload.sketch_date:
-        record.sketch_date = payload.sketch_date
-    record.grade = payload.grade
-    record.style_number = payload.style_number
-    record.initiation_type = payload.initiation_type
-    record.initiation_trigger = payload.initiation_trigger
-    record.creative_designer = payload.creative_designer
-    record.concept_designer_1 = payload.concept_designer_1
-    record.concept_designer_2 = payload.concept_designer_2
-    record.main_category = payload.main_category
-    record.categories = payload.categories
-    record.subcategory_1 = payload.subcategory_1
-    record.subcategory_2 = payload.subcategory_2
-    record.metal_type = payload.metal_type
-    record.metal_weight = payload.metal_weight
-    record.diamond_type = payload.diamond_type
-    record.diamond_weight = payload.diamond_weight
-    record.shapes = payload.shapes
-    record.cuts = payload.cuts
-    record.colour_stones = payload.colour_stones
-    record.total_weight_designer_1 = payload.total_weight_designer_1
-    record.total_weight_1 = payload.total_weight_1
-    record.total_weight_designer_2 = payload.total_weight_designer_2
-    record.total_weight_2 = payload.total_weight_2
-    record.customer_number = payload.customer_number
-    record.market = payload.market
-    record.is_exclusive = payload.is_exclusive
-    record.collection = payload.collection
-    record.remarks = payload.remarks
-    record.assets = payload.assets
+    clean_sketch = (data.sketch_number or "").strip()
+    if not clean_sketch:
+        raise HTTPException(status_code=400, detail="Sketch Number is compulsory.")
+    if not data.main_category.strip():
+        raise HTTPException(status_code=400, detail="Main Category is compulsory.")
+
+    duplicate = (
+        db.query(models.ProductMetadata)
+        .filter(
+            models.ProductMetadata.sketch_number == clean_sketch,
+            models.ProductMetadata.id != metadata_id,
+        )
+        .first()
+    )
+    if duplicate:
+        raise HTTPException(status_code=400, detail=f"Sketch number '{clean_sketch}' already exists.")
+
+    record.sketch_number = clean_sketch
+    if data.sketch_date:
+        record.sketch_date = data.sketch_date
+    record.grade = data.grade
+    record.is_backlog = data.is_backlog
+    record.style_number = clean_optional_text(data.style_number)
+    record.initiation_type = data.initiation_type
+    record.initiation_trigger = data.initiation_trigger
+    record.creative_designer = data.creative_designer
+    record.concept_designer_1 = data.concept_designer_1
+    record.concept_designer_2 = data.concept_designer_2
+    record.main_category = data.main_category
+    record.categories = data.categories
+    record.subcategory_1 = data.subcategory_1
+    record.subcategory_2 = data.subcategory_2
+    record.metal_type = data.metal_type
+    record.metal_weight = data.metal_weight
+    record.diamond_type = data.diamond_type
+    record.diamond_weight = data.diamond_weight
+    record.shapes = data.shapes
+    record.cuts = data.cuts
+    record.colour_stones = data.colour_stones
+    record.total_weight_designer_1 = data.total_weight_designer_1
+    record.total_weight_1 = data.total_weight_1
+    record.total_weight_designer_2 = data.total_weight_designer_2
+    record.total_weight_2 = data.total_weight_2
+    record.customer_number = data.customer_number
+    record.market = data.market
+    record.is_exclusive = data.is_exclusive
+    record.collection = data.collection
+    record.remarks = data.remarks
+    record.assets = data.assets
     record.updated_at = datetime.now(timezone.utc)
 
-    audit = models.AuditLog(
-        user_id=current_user.id,
-        username=current_user.username,
-        action="UPDATE_METADATA",
-        style_number=record.style_number,
-        details=f"Updated metadata for style {record.style_number} by {current_user.username}",
+    db.add(
+        models.AuditLog(
+            user_id=current_user.id,
+            username=current_user.username,
+            action="UPDATE_METADATA",
+            style_number=record.style_number,
+            details=f"Updated metadata for {record.sketch_number}",
+        )
     )
-    db.add(audit)
 
     db.commit()
     db.refresh(record)
-    return {"message": "Updated successfully", "style_number": record.style_number}
+    return {
+        "message": "Updated successfully",
+        "sketch_number": record.sketch_number,
+        "style_number": record.style_number,
+    }

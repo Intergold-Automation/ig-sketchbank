@@ -1,3 +1,4 @@
+// frontend/src/components/tabs/MasterManager.jsx
 import React, { useState, useEffect } from "react";
 import { api } from "../../services/api";
 
@@ -72,17 +73,17 @@ export default function MasterManager() {
     e.preventDefault();
     if (!newName.trim()) return;
 
-    const payload = { name: newName.trim() };
-    if (selectedEntity.hasShortCode) payload.short_code = newShortCode.trim();
+    const data = { name: newName.trim() };
+    if (selectedEntity.hasShortCode) data.short_code = newShortCode.trim();
     if (selectedEntity.parentType === "main_category" && selectedParentId) {
-      payload.main_category_id = Number(selectedParentId);
+      data.main_category_id = Number(selectedParentId);
     }
     if (selectedEntity.parentType === "category" && selectedParentId) {
-      payload.category_id = Number(selectedParentId);
+      data.category_id = Number(selectedParentId);
     }
 
     try {
-      await api.createMasterItem(selectedEntity.key, payload);
+      await api.createMasterItem(selectedEntity.key, data);
       setNewName("");
       setNewShortCode("");
       await loadItems(selectedEntity.key);

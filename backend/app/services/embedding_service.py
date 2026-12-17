@@ -1,17 +1,23 @@
 # backend/app/services/embedding_service.py
+import glob
 import io
 import os
-import torch
 import numpy as np
+import torch
 from PIL import Image
-from transformers import AutoProcessor, AutoModel
-import glob
+from transformers import AutoModel, AutoProcessor
 
-# Point to your local folder (can be inside backend/, project root, or via .env)
+# Uses SIGLIP2_MODEL_DIR from .env if set, otherwise looks in the project root
 MODEL_CACHE_DIR = os.getenv(
     "SIGLIP2_MODEL_DIR",
-    os.path.abspath(os.path.join(os.path.dirname(__file__), "../../../models--google--siglip2-so400m-patch14-384")),
+    os.path.abspath(
+        os.path.join(
+            os.path.dirname(__file__),
+            "../../../hf_model_cache/models--google--siglip2-so400m-patch14-384",
+        )
+    ),
 )
+
 _model = None
 _processor = None
 
@@ -25,7 +31,9 @@ def _resolve_model_path(base_dir: str) -> str:
         return snapshots[0]
     raise FileNotFoundError(f"Could not find model snapshot inside: {base_dir}")
 
+
 def get_siglip2():
+    """Loads SigLIP 2 once and keeps it in memory for fast repeated searches."""
     global _model, _processor
     if _model is None or _processor is None:
         model_path = _resolve_model_path(MODEL_CACHE_DIR)
@@ -36,7 +44,7 @@ def get_siglip2():
 
 
 def extract_vector_from_image(image_bytes: bytes) -> np.ndarray:
-    """Extracts a normalized 768-dim SigLIP 2 vector from raw image bytes."""
+    """Extracts a normalized SigLIP 2 vector from raw image bytes."""
     model, processor = get_siglip2()
     image = Image.open(io.BytesIO(image_bytes)).convert("RGB")
     inputs = processor(images=image, return_tensors="pt")
@@ -48,8 +56,9 @@ def extract_vector_from_image(image_bytes: bytes) -> np.ndarray:
 
     return features.squeeze().cpu().numpy().astype(np.float32)
 
+
 def extract_vector_from_text(query_text: str) -> np.ndarray:
-    """Extracts a normalized 768-dim SigLIP 2 vector from a natural language prompt."""
+    """Extracts a normalized SigLIP 2 vector from a natural language search query."""
     model, processor = get_siglip2()
     clean_text = query_text.strip().lower()
     inputs = processor(
@@ -67,16 +76,15 @@ def extract_vector_from_text(query_text: str) -> np.ndarray:
 
     return features.squeeze().cpu().numpy().astype(np.float32)
 
+
 def extract_vector_from_file_path(file_path: str) -> np.ndarray:
-    """Extracts a normalized 512-dim vector from a file on disk."""
+    """Extracts a normalized SigLIP 2 vector from an image file on disk."""
     if not os.path.exists(file_path):
         raise FileNotFoundError(f"File not found: {file_path}")
     with open(file_path, "rb") as f:
         return extract_vector_from_image(f.read())
 
+
 def compute_cosine_similarity(query_vec: np.ndarray, catalog_vecs: np.ndarray) -> np.ndarray:
-    """
-    Computes dot-product cosine similarity between a single query vector 
-    and an (N, 512) catalog matrix. Returns similarity scores in range [-1.0, 1.0].
-    """
+    """Returns dot-product cosine similarity scores between one query and many catalog vectors."""
     return np.dot(catalog_vecs, query_vec)

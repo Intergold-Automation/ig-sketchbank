@@ -1,5 +1,5 @@
 // frontend/src/App.jsx
-import React, { useState, useEffect, useMemo } from "react";
+import React, { useState, useEffect } from "react";
 import {
   api,
   getAuthToken,
@@ -11,24 +11,16 @@ import Navbar from "./components/common/Navbar";
 import Tab1Upload from "./components/tabs/Tab1Upload";
 import TextualSearch from "./components/tabs/TextualSearch";
 import ImageSimilarity from "./components/tabs/ImageSimilarity";
+import MasterManager from "./components/tabs/MasterManager";
 import ProductivityReport from "./components/tabs/ProductivityReport";
 import LogsViewer from "./components/tabs/LogsViewer";
-import MasterManager from "./components/tabs/MasterManager";
 import AdminUsers from "./components/tabs/AdminUsers";
-
-const BASE_TABS = [
-  "Sketch Upload",
-  "Textual Search",
-  "Image Similarity",
-  "Master Data",
-  "Productivity Report",
-  "Logs",
-];
 
 export default function App() {
   const [user, setUser] = useState(null);
   const [checkingSession, setCheckingSession] = useState(true);
   const [activeTab, setActiveTab] = useState("Sketch Upload");
+
   const [username, setUsername] = useState("");
   const [password, setPassword] = useState("");
   const [error, setError] = useState("");
@@ -36,29 +28,21 @@ export default function App() {
 
   const isAdmin = user?.role?.toLowerCase() === "admin";
 
-  const visibleTabs = useMemo(() => {
-    return isAdmin
-      ? [...BASE_TABS, "User Management", "My Profile"]
-      : [...BASE_TABS, "My Profile"];
-  }, [isAdmin]);
-
-  // Verify existing JWT session on initial page load
   useEffect(() => {
     const restoreSession = async () => {
       const token = getAuthToken();
-      const cached = localStorage.getItem(USER_STORAGE_KEY);
-
       if (!token) {
         clearAuthSession();
         setCheckingSession(false);
         return;
       }
 
+      const cached = localStorage.getItem(USER_STORAGE_KEY);
       if (cached) {
         try {
           setUser(JSON.parse(cached));
         } catch {
-          // Ignore malformed cache; /me will refresh it
+          // Ignore invalid cache; getMe() below will refresh it
         }
       }
 
@@ -82,7 +66,8 @@ export default function App() {
     };
 
     window.addEventListener("sketchbank:unauthorized", handleUnauthorized);
-    return () => window.removeEventListener("sketchbank:unauthorized", handleUnauthorized);
+    return () =>
+      window.removeEventListener("sketchbank:unauthorized", handleUnauthorized);
   }, []);
 
   const handleLogin = async (e) => {
@@ -110,6 +95,59 @@ export default function App() {
     setActiveTab("Sketch Upload");
   };
 
+  const renderActiveTab = () => {
+    switch (activeTab) {
+      case "Sketch Upload":
+        return <Tab1Upload userId={user.user_id} />;
+      case "Textual Search":
+        return <TextualSearch />;
+      case "Image Similarity":
+        return <ImageSimilarity />;
+      case "Master Data":
+        return <MasterManager />;
+      case "Productivity Report":
+        return <ProductivityReport />;
+      case "Logs":
+        return <LogsViewer />;
+      case "User Management":
+        return isAdmin ? <AdminUsers currentUserId={user.user_id} /> : null;
+      case "My Profile":
+        return (
+          <div className="max-w-md mx-auto w-full bg-white border border-slate-200 rounded-2xl p-8 space-y-6 shadow-sm">
+            <div className="flex items-center justify-between border-b border-slate-100 pb-4">
+              <div>
+                <h2 className="text-lg font-bold text-slate-900">User Profile</h2>
+                <p className="text-xs text-slate-500">Active signed-in session</p>
+              </div>
+              <span className="px-3 py-1 bg-blue-50 border border-blue-200 text-blue-700 text-xs font-semibold rounded-full uppercase">
+                {user.role}
+              </span>
+            </div>
+
+            <div className="space-y-3 font-mono text-sm bg-slate-50 p-4 rounded-xl border border-slate-200 text-slate-700">
+              <div className="flex justify-between">
+                <span className="text-slate-500">User ID:</span>
+                <span className="font-semibold text-slate-900">{user.user_id}</span>
+              </div>
+              <div className="flex justify-between">
+                <span className="text-slate-500">Username:</span>
+                <span className="font-semibold text-blue-600">{user.username}</span>
+              </div>
+            </div>
+
+            <button
+              onClick={handleLogout}
+              className="w-full py-2.5 bg-rose-50 border border-rose-200 text-rose-600 hover:bg-rose-100 font-semibold rounded-lg text-sm transition"
+            >
+              Log Out
+            </button>
+          </div>
+        );
+      default:
+        return null;
+    }
+  };
+
   if (checkingSession) {
     return (
       <main className="min-h-screen bg-[#f4f7fb] flex items-center justify-center text-slate-500 text-sm">
@@ -118,7 +156,6 @@ export default function App() {
     );
   }
 
-  // --- 1. LOGIN GATEKEEPER ---
   if (!user) {
     return (
       <main className="min-h-screen bg-[#f4f7fb] flex flex-col items-center justify-center p-6 text-slate-800">
@@ -127,7 +164,9 @@ export default function App() {
             <div className="w-12 h-12 mx-auto rounded-xl bg-blue-600 flex items-center justify-center text-white text-xl shadow-md">
               💍
             </div>
-            <h1 className="text-2xl font-bold tracking-tight text-slate-900">Jewelry OS</h1>
+            <h1 className="text-2xl font-bold tracking-tight text-slate-900">
+              Jewelry OS
+            </h1>
             <p className="text-xs text-slate-500">Sign in to access Sketchbank</p>
           </div>
 
@@ -145,7 +184,7 @@ export default function App() {
               <input
                 type="text"
                 required
-                placeholder="e.g. anurag or sandip"
+                placeholder="Enter username"
                 value={username}
                 onChange={(e) => setUsername(e.target.value)}
                 className="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-300 rounded-lg text-slate-900 focus:outline-none focus:border-blue-600 focus:bg-white text-sm transition"
@@ -179,70 +218,16 @@ export default function App() {
     );
   }
 
-  // --- 2. MAIN WORKSPACE ---
   return (
     <div className="min-h-screen bg-[#f4f7fb] text-slate-800 flex flex-col">
       <Navbar
-        tabs={visibleTabs}
         activeTab={activeTab}
         setActiveTab={setActiveTab}
         user={user}
       />
 
       <main className="flex-1 max-w-[1700px] w-full mx-auto p-6 flex flex-col">
-        {activeTab === "Sketch Upload" ? (
-          <Tab1Upload userId={user.user_id} username={user.username} />
-        ) : activeTab === "Textual Search" ? (
-          <TextualSearch userId={user.user_id} username={user.username} />
-        ) : activeTab === "Image Similarity" ? (
-          <ImageSimilarity />
-        ) : activeTab === "Productivity Report" ? (
-          <ProductivityReport />
-        ) : activeTab === "Logs" ? (
-          <LogsViewer />
-        ) : activeTab === "Master Data" ? (
-          <MasterManager />
-        ) : activeTab === "User Management" && isAdmin ? (
-          <AdminUsers currentUserId={user.user_id} />
-        ) : activeTab === "My Profile" ? (
-          <div className="max-w-md mx-auto w-full bg-white border border-slate-200 rounded-2xl p-8 space-y-6 shadow-sm">
-            <div className="flex items-center justify-between border-b border-slate-100 pb-4">
-              <div>
-                <h2 className="text-lg font-bold text-slate-900">User Profile</h2>
-                <p className="text-xs text-slate-500">Currently active JWT session</p>
-              </div>
-              <span className="px-3 py-1 bg-blue-50 border border-blue-200 text-blue-700 text-xs font-semibold rounded-full uppercase">
-                {user.role}
-              </span>
-            </div>
-
-            <div className="space-y-3 font-mono text-sm bg-slate-50 p-4 rounded-xl border border-slate-200 text-slate-700">
-              <div className="flex justify-between">
-                <span className="text-slate-500">User ID:</span>
-                <span className="font-semibold text-slate-900">{user.user_id}</span>
-              </div>
-              <div className="flex justify-between">
-                <span className="text-slate-500">Username:</span>
-                <span className="font-semibold text-blue-600">{user.username}</span>
-              </div>
-              
-            </div>
-
-            <button
-              onClick={handleLogout}
-              className="w-full py-2.5 bg-rose-50 border border-rose-200 text-rose-600 hover:bg-rose-100 font-semibold rounded-lg text-sm transition"
-            >
-              Log Out
-            </button>
-          </div>
-        ) : (
-          <div className="flex-1 flex flex-col items-center justify-center border-2 border-dashed border-slate-300 rounded-2xl p-12 text-center bg-white shadow-sm">
-            <h2 className="text-2xl font-bold text-slate-800 mb-2">{activeTab}</h2>
-            <p className="text-sm text-slate-500 max-w-md">
-              Screen container for <strong>{activeTab}</strong>.
-            </p>
-          </div>
-        )}
+        {renderActiveTab()}
       </main>
     </div>
   );

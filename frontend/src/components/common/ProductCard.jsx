@@ -1,3 +1,4 @@
+// frontend/src/components/common/ProductCard.jsx
 import React from "react";
 import { Lock, Edit3, Sparkles, ArrowRightLeft } from "lucide-react";
 import { getImageUrl } from "../../services/api";
@@ -5,6 +6,8 @@ import { getImageUrl } from "../../services/api";
 export default function ProductCard({ item, variant = "catalog", onAction }) {
   const isSimilarity = variant === "similarity";
   const isHighMatch = isSimilarity && item.similarity_score >= 85;
+  const primaryTitle = item.style_number || item.sketch_number || "Untitled";
+  const secondaryCode = item.style_number ? item.sketch_number : "";
 
   return (
     <div className="bg-white border border-slate-200 hover:border-[#FDA4AF] rounded-2xl p-3 shadow-2xs hover:shadow-md transition flex flex-col justify-between group">
@@ -13,7 +16,7 @@ export default function ProductCard({ item, variant = "catalog", onAction }) {
         <div className="relative h-48 bg-[#F8FAFC] border border-slate-100 rounded-xl overflow-hidden flex items-center justify-center p-3 mb-2.5">
           <img
             src={getImageUrl(item.image_url)}
-            alt={item.style_number || "-"}
+            alt={primaryTitle}
             className="max-h-full max-w-full object-contain group-hover:scale-105 transition duration-200"
           />
 
@@ -31,7 +34,7 @@ export default function ProductCard({ item, variant = "catalog", onAction }) {
             </span>
           ) : item.is_exclusive ? (
             <span className="absolute top-2 left-2 bg-[#FFF1F2] border border-[#FDA4AF] text-[#E11D48] text-[9px] font-bold px-2 py-0.5 rounded-full flex items-center gap-1 shadow-2xs">
-              <Lock className="w-2.5 h-2.5" /> {item.customer_name}
+              <Lock className="w-2.5 h-2.5" /> {item.customer_number || "Exclusive"}
             </span>
           ) : (
             <span className="absolute top-2 left-2 bg-slate-100 text-slate-600 text-[9px] font-bold px-2 py-0.5 rounded-full">
@@ -46,9 +49,15 @@ export default function ProductCard({ item, variant = "catalog", onAction }) {
         </div>
 
         {/* Identifiers */}
-        <div className="flex items-center justify-between mb-1">
-          <h4 className="text-sm font-bold text-[#2563EB] tracking-tight">{item.style_number}</h4>
-          <span className="text-[10px] text-slate-400 font-semibold">{item.sketch_number}</span>
+        <div className="flex items-center justify-between gap-2 mb-1">
+          <h4 className="text-sm font-bold text-[#2563EB] tracking-tight truncate">
+            {primaryTitle}
+          </h4>
+          {secondaryCode && (
+            <span className="text-[10px] text-slate-400 font-semibold shrink-0">
+              {secondaryCode}
+            </span>
+          )}
         </div>
 
         {/* Category Tag Badges (Catalog Mode) */}

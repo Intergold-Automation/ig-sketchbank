@@ -1,10 +1,11 @@
+// frontend/src/components/tabs/TextualSearch.jsx
 import React, { useState, useEffect } from "react";
 import { Search, SlidersHorizontal, RotateCcw, X, Lock, Unlock, Check } from "lucide-react";
 import { api, getImageUrl } from "../../services/api";
 import ProductCard from "../common/ProductCard";
 import MetadataForm from "../common/MetadataForm";
 
-export default function TextualSearch({ userId, username }) {
+export default function TextualSearch() {
   const [products, setProducts] = useState([]);
   const [totalCount, setTotalCount] = useState(0);
   const [loading, setLoading] = useState(false);
@@ -57,7 +58,7 @@ export default function TextualSearch({ userId, username }) {
         metal_type: selectedMetal,
         diamond_type: selectedDiamond,
         creative_designer: selectedDesigner,
-        customer_name: selectedCustomer,
+        customer_number: selectedCustomer,
         is_exclusive: isExclusiveFilter,
         page,
         limit,
@@ -73,14 +74,31 @@ export default function TextualSearch({ userId, username }) {
 
   useEffect(() => {
     setPage(1);
-  }, [queryText, selectedMainCat, selectedMetal, selectedDiamond, selectedDesigner, selectedCustomer, isExclusiveFilter]);
+  }, [
+    queryText,
+    selectedMainCat,
+    selectedMetal,
+    selectedDiamond,
+    selectedDesigner,
+    selectedCustomer,
+    isExclusiveFilter,
+  ]);
 
   useEffect(() => {
     const timer = setTimeout(() => {
       fetchProducts();
     }, 250);
     return () => clearTimeout(timer);
-  }, [queryText, selectedMainCat, selectedMetal, selectedDiamond, selectedDesigner, selectedCustomer, isExclusiveFilter, page]);
+  }, [
+    queryText,
+    selectedMainCat,
+    selectedMetal,
+    selectedDiamond,
+    selectedDesigner,
+    selectedCustomer,
+    isExclusiveFilter,
+    page,
+  ]);
 
   const resetFilters = () => {
     setQueryText("");
@@ -97,9 +115,13 @@ export default function TextualSearch({ userId, username }) {
     setEditingProduct(prod);
     setEditForm({
       sketch_number: prod.sketch_number || "",
+      auto_generate_sketch: false,
+      sketch_date: prod.sketch_date || "",
+      grade: prod.grade || "",
+      is_backlog: prod.is_backlog ?? false,
       style_number: prod.style_number || "",
-      initiation_type: "Internal",
-      initiation_trigger: "Merchandiser",
+      initiation_type: prod.initiation_type || "Internal",
+      initiation_trigger: prod.initiation_trigger || "",
       creative_designer: prod.creative_designer || "",
       concept_designer_1: prod.concept_designer_1 || "",
       concept_designer_2: prod.concept_designer_2 || "",
@@ -107,9 +129,9 @@ export default function TextualSearch({ userId, username }) {
       categories: prod.categories || [],
       subcategory_1: prod.subcategory_1 || [],
       subcategory_2: prod.subcategory_2 || [],
-      metal_type: prod.metal_type || "Yellow gold",
+      metal_type: prod.metal_type || "",
       metal_weight: prod.metal_weight != null ? String(prod.metal_weight) : "",
-      diamond_type: prod.diamond_type || "LGD",
+      diamond_type: prod.diamond_type || "",
       diamond_weight: prod.diamond_weight != null ? String(prod.diamond_weight) : "",
       shapes: prod.shapes || [],
       cuts: prod.cuts || [],
@@ -118,25 +140,29 @@ export default function TextualSearch({ userId, username }) {
       total_weight_1: prod.total_weight_1 != null ? String(prod.total_weight_1) : "",
       total_weight_designer_2: prod.total_weight_designer_2 || "",
       total_weight_2: prod.total_weight_2 != null ? String(prod.total_weight_2) : "",
-      customer_name: prod.customer_name || "",
       customer_number: prod.customer_number || "",
       market: prod.market || "",
       is_exclusive: prod.is_exclusive ?? false,
       collection: prod.collection || "",
       remarks: prod.remarks || "",
-      assets: prod.assets || { side_view: false, three_d: false, coral_view: false, cad: false, final_photo: false },
+      assets: prod.assets || {
+        side_view: false,
+        three_d: false,
+        coral_view: false,
+        cad: false,
+        final_photo: false,
+      },
     });
   };
 
   const handleSaveEdit = async () => {
-    if (!editingProduct) return;
+    if (!editingProduct || !editForm) return;
     setIsSaving(true);
     try {
       await api.updateProductMetadata(editingProduct.metadata_id, {
         cropped_product_id: editingProduct.cropped_product_id,
-        user_id: userId,
-        username: username,
         ...editForm,
+        sketch_date: editForm.sketch_date || null,
         metal_weight: editForm.metal_weight ? parseFloat(editForm.metal_weight) : null,
         diamond_weight: editForm.diamond_weight ? parseFloat(editForm.diamond_weight) : null,
         total_weight_1: editForm.total_weight_1 ? parseFloat(editForm.total_weight_1) : null,
@@ -175,7 +201,9 @@ export default function TextualSearch({ userId, username }) {
 
         {/* Global Search Bar */}
         <div className="space-y-1">
-          <label className="text-[10px] font-bold uppercase tracking-wider text-slate-500">Universal Search</label>
+          <label className="text-[10px] font-bold uppercase tracking-wider text-slate-500">
+            Universal Search
+          </label>
           <div className="relative">
             <Search className="w-4 h-4 absolute left-3 top-2.5 text-slate-400" />
             <input
@@ -190,7 +218,9 @@ export default function TextualSearch({ userId, username }) {
 
         {/* Main Category */}
         <div className="space-y-1.5">
-          <label className="text-[10px] font-bold uppercase tracking-wider text-slate-500">Main Category</label>
+          <label className="text-[10px] font-bold uppercase tracking-wider text-slate-500">
+            Main Category
+          </label>
           <div className="flex flex-wrap gap-1">
             <button
               onClick={() => setSelectedMainCat("")}
@@ -220,7 +250,9 @@ export default function TextualSearch({ userId, username }) {
 
         {/* Metal Type */}
         <div className="space-y-1.5">
-          <label className="text-[10px] font-bold uppercase tracking-wider text-slate-500">Metal Type</label>
+          <label className="text-[10px] font-bold uppercase tracking-wider text-slate-500">
+            Metal Type
+          </label>
           <div className="flex flex-wrap gap-1">
             {dropdowns.metals.map((m) => (
               <button
@@ -240,7 +272,9 @@ export default function TextualSearch({ userId, username }) {
 
         {/* Diamond Type */}
         <div className="space-y-1.5">
-          <label className="text-[10px] font-bold uppercase tracking-wider text-slate-500">Diamond Type</label>
+          <label className="text-[10px] font-bold uppercase tracking-wider text-slate-500">
+            Diamond Type
+          </label>
           <div className="flex gap-1.5">
             {dropdowns.diamonds.map((d) => (
               <button
@@ -260,7 +294,9 @@ export default function TextualSearch({ userId, username }) {
 
         {/* Exclusivity Filter */}
         <div className="space-y-1.5">
-          <label className="text-[10px] font-bold uppercase tracking-wider text-slate-500">Exclusivity</label>
+          <label className="text-[10px] font-bold uppercase tracking-wider text-slate-500">
+            Exclusivity
+          </label>
           <div className="grid grid-cols-2 gap-1.5">
             <button
               onClick={() => setIsExclusiveFilter(isExclusiveFilter === true ? null : true)}
@@ -285,9 +321,11 @@ export default function TextualSearch({ userId, username }) {
           </div>
         </div>
 
-        {/* Customer Filter */}
+        {/* Customer Number Filter */}
         <div className="space-y-1.5">
-          <label className="text-[10px] font-bold uppercase tracking-wider text-slate-500">Customer</label>
+          <label className="text-[10px] font-bold uppercase tracking-wider text-slate-500">
+            Customer Number
+          </label>
           <div className="flex flex-wrap gap-1 max-h-24 overflow-y-auto">
             {dropdowns.customer_numbers.map((c) => (
               <button
@@ -307,7 +345,9 @@ export default function TextualSearch({ userId, username }) {
 
         {/* Creative Designer Filter */}
         <div className="space-y-1.5">
-          <label className="text-[10px] font-bold uppercase tracking-wider text-slate-500">Creative Designer</label>
+          <label className="text-[10px] font-bold uppercase tracking-wider text-slate-500">
+            Creative Designer
+          </label>
           <div className="flex flex-wrap gap-1 max-h-24 overflow-y-auto">
             {dropdowns.designers.map((des) => (
               <button
@@ -330,9 +370,12 @@ export default function TextualSearch({ userId, username }) {
       <div className="flex-1 flex flex-col overflow-hidden">
         <div className="bg-white border-b border-slate-200 px-6 py-4 flex items-center justify-between">
           <div>
-            <h2 className="text-base font-bold text-slate-900">Textual Catalog & Sketch Archive</h2>
+            <h2 className="text-base font-bold text-slate-900">
+              Textual Catalog & Sketch Archive
+            </h2>
             <p className="text-xs text-slate-500">
-              Showing <span className="font-bold text-[#2563EB]">{products.length}</span> of {totalCount} designs
+              Showing <span className="font-bold text-[#2563EB]">{products.length}</span> of{" "}
+              {totalCount} designs
             </p>
           </div>
         </div>
@@ -363,9 +406,15 @@ export default function TextualSearch({ userId, username }) {
           {totalCount > limit && (
             <div className="mt-8 pt-4 border-t border-slate-200 flex flex-col sm:flex-row items-center justify-between gap-4">
               <span className="text-xs text-slate-500">
-                Showing <span className="font-semibold text-slate-800">{(page - 1) * limit + 1}</span> to{" "}
-                <span className="font-semibold text-slate-800">{Math.min(page * limit, totalCount)}</span> of{" "}
-                <span className="font-semibold text-[#2563EB]">{totalCount}</span> designs
+                Showing{" "}
+                <span className="font-semibold text-slate-800">
+                  {(page - 1) * limit + 1}
+                </span>{" "}
+                to{" "}
+                <span className="font-semibold text-slate-800">
+                  {Math.min(page * limit, totalCount)}
+                </span>{" "}
+                of <span className="font-semibold text-[#2563EB]">{totalCount}</span> designs
               </span>
 
               <div className="flex items-center gap-2">
@@ -400,7 +449,7 @@ export default function TextualSearch({ userId, username }) {
         </div>
       </div>
 
-      {/* EDIT MODAL USING SHARED METADATA FORM */}
+      {/* EDIT MODAL */}
       {editingProduct && editForm && (
         <div className="fixed inset-0 bg-slate-900/40 backdrop-blur-xs z-50 flex items-center justify-center p-4">
           <div className="bg-white border border-slate-200 rounded-3xl w-full max-w-5xl h-[88vh] flex flex-col shadow-2xl overflow-hidden">
@@ -415,9 +464,14 @@ export default function TextualSearch({ userId, username }) {
                 </div>
                 <div>
                   <h3 className="text-sm font-bold text-slate-900">
-                    Edit Details: <span className="text-[#2563EB]">{editForm.style_number}</span>
+                    Edit Details:{" "}
+                    <span className="text-[#2563EB]">
+                      {editForm.style_number || editForm.sketch_number}
+                    </span>
                   </h3>
-                  <p className="text-[11px] text-slate-500">Updating metadata fields in PostgreSQL.</p>
+                  <p className="text-[11px] text-slate-500">
+                    Updating metadata fields in PostgreSQL.
+                  </p>
                 </div>
               </div>
 
@@ -441,7 +495,6 @@ export default function TextualSearch({ userId, username }) {
                 formData={editForm}
                 setFormData={setEditForm}
                 dropdowns={dropdowns}
-                sketchPlaceholder={editingProduct.sketch_number}
                 isEditMode={true}
               />
             </div>

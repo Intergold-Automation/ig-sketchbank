@@ -1,6 +1,21 @@
+// frontend/src/components/common/Navbar.jsx
 import React from "react";
 
-export default function Navbar({ tabs, activeTab, setActiveTab, user }) {
+const BASE_TABS = [
+  "Sketch Upload",
+  "Textual Search",
+  "Image Similarity",
+  "Master Data",
+  "Productivity Report",
+  "Logs",
+];
+
+export default function Navbar({ activeTab, setActiveTab, user }) {
+  const isAdmin = user?.role?.toLowerCase() === "admin";
+  const visibleTabs = isAdmin
+    ? [...BASE_TABS, "User Management", "My Profile"]
+    : [...BASE_TABS, "My Profile"];
+
   return (
     <header className="bg-white border-b border-slate-200 sticky top-0 z-50 shadow-sm">
       <div className="max-w-[1700px] mx-auto px-6 h-16 flex items-center justify-between gap-4">
@@ -16,7 +31,7 @@ export default function Navbar({ tabs, activeTab, setActiveTab, user }) {
 
         {/* Center: Navigation Tabs */}
         <nav className="flex items-center gap-2 overflow-x-auto py-1">
-          {tabs.map((tab) => {
+          {visibleTabs.map((tab) => {
             const isActive = activeTab === tab;
             return (
               <button
@@ -34,21 +49,14 @@ export default function Navbar({ tabs, activeTab, setActiveTab, user }) {
           })}
         </nav>
 
-        {/* Right: Status Pill & User Avatar */}
-        <div className="flex items-center gap-3 shrink-0">
-          <div className="hidden md:flex items-center gap-2 px-3 py-1 bg-emerald-50 border border-emerald-200 text-emerald-700 text-xs font-medium rounded-full">
-            <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse"></span>
-            Live Demo Mode
-          </div>
-
-          <div
-            onClick={() => setActiveTab("My Profile")}
-            title="Open Profile"
-            className="w-9 h-9 rounded-full bg-slate-100 border border-slate-300 flex items-center justify-center text-slate-700 text-xs font-bold cursor-pointer hover:bg-slate-200 transition"
-          >
-            {user?.username?.slice(0, 2).toUpperCase()}
-          </div>
-        </div>
+        {/* Right: User Avatar */}
+        <button
+          onClick={() => setActiveTab("My Profile")}
+          title="Open Profile"
+          className="w-9 h-9 rounded-full bg-slate-100 border border-slate-300 flex items-center justify-center text-slate-700 text-xs font-bold cursor-pointer hover:bg-slate-200 transition shrink-0"
+        >
+          {user?.username?.slice(0, 2).toUpperCase()}
+        </button>
       </div>
     </header>
   );
