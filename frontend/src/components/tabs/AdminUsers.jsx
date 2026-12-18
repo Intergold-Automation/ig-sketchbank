@@ -5,6 +5,7 @@ import { api } from "../../services/api";
 const ALLOWED_ROLES = [
   { value: "designer", label: "Designer" },
   { value: "admin", label: "Admin" },
+  { value: "merchandiser", label: "Merchandiser" },
 ];
 
 export default function AdminUsers({ currentUserId }) {

@@ -20,7 +20,7 @@ if not JWT_SECRET_KEY:
 
 JWT_ALGORITHM = os.getenv("JWT_ALGORITHM", "HS256")
 ACCESS_TOKEN_EXPIRE_MINUTES = int(os.getenv("ACCESS_TOKEN_EXPIRE_MINUTES", "720"))
-ALLOWED_ROLES = {"admin", "designer"}
+ALLOWED_ROLES = {"admin", "designer", "merchandiser"}
 
 bearer_scheme = HTTPBearer(auto_error=False)
 
@@ -105,6 +105,15 @@ def require_admin(current_user: models.User = Depends(get_current_user)) -> mode
             detail="Administrator privileges required.",
         )
     return current_user
+
+def require_merchandiser(current_user: models.User = Depends(get_current_user)) -> models.User:
+    if current_user.role.lower() != "merchandiser":
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Only users with the Merchandiser role can change review status.",
+        )
+    return current_user
+
 
 
 # --- 2. REQUEST SCHEMAS ---

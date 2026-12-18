@@ -15,6 +15,7 @@ const MASTER_ENTITIES = [
   { key: "colour_stones", label: "Colour Stone" },
   { key: "customer_numbers", label: "Customer Number" },
   { key: "markets", label: "Market" },
+  { key: "setting_types", label: "Setting Type" },
 ];
 
 export default function MasterManager() {

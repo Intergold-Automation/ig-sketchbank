@@ -3,7 +3,13 @@ import React from "react";
 import { Lock, Edit3, Sparkles, ArrowRightLeft } from "lucide-react";
 import { getImageUrl } from "../../services/api";
 
-export default function ProductCard({ item, variant = "catalog", onAction }) {
+export default function ProductCard({
+  item,
+  variant = "catalog",
+  onAction,
+  canReview = false,
+  onToggleReview,
+}) {
   const isSimilarity = variant === "similarity";
   const isHighMatch = isSimilarity && item.similarity_score >= 85;
   const primaryTitle = item.style_number || item.sketch_number || "Untitled";
@@ -114,16 +120,44 @@ export default function ProductCard({ item, variant = "catalog", onAction }) {
           </button>
         </div>
       ) : (
-        <div className="mt-3 pt-2.5 border-t border-slate-100 flex items-center justify-between">
-          <span className="text-[10px] text-slate-400 italic truncate max-w-[120px]">
+        <div className="mt-3 pt-2.5 border-t border-slate-100 flex items-center justify-between gap-2">
+          <span className="text-[10px] text-slate-400 italic truncate max-w-[100px]">
             {item.collection || "No collection"}
           </span>
-          <button
-            onClick={() => onAction(item)}
-            className="px-3 py-1.5 bg-[#FFF1F2] hover:bg-rose-100 border border-[#FDA4AF] text-[#E11D48] text-xs font-bold rounded-xl flex items-center gap-1.5 transition shadow-2xs"
-          >
-            <Edit3 className="w-3.5 h-3.5" /> Edit Details
-          </button>
+
+          <div className="flex items-center gap-1.5 shrink-0">
+            {canReview ? (
+              <button
+                type="button"
+                onClick={() => onToggleReview?.(item)}
+                title="Click to toggle review status"
+                className={`px-2 py-1 rounded-lg text-[10px] font-bold border transition ${
+                  item.review_status === "REVIEWED"
+                    ? "bg-emerald-50 border-emerald-300 text-emerald-700 hover:bg-emerald-100"
+                    : "bg-amber-50 border-amber-300 text-amber-700 hover:bg-amber-100"
+                }`}
+              >
+                {item.review_status === "REVIEWED" ? "✓ Reviewed" : "Not Reviewed"}
+              </button>
+            ) : (
+              <span
+                className={`px-2 py-1 rounded-lg text-[9px] font-bold border ${
+                  item.review_status === "REVIEWED"
+                    ? "bg-emerald-50 border-emerald-200 text-emerald-700"
+                    : "bg-slate-50 border-slate-200 text-slate-500"
+                }`}
+              >
+                {item.review_status === "REVIEWED" ? "✓ Reviewed" : "Not Reviewed"}
+              </span>
+            )}
+
+            <button
+              onClick={() => onAction(item)}
+              className="px-2.5 py-1 bg-[#FFF1F2] hover:bg-rose-100 border border-[#FDA4AF] text-[#E11D48] text-xs font-bold rounded-xl flex items-center gap-1 transition shadow-2xs"
+            >
+              <Edit3 className="w-3 h-3" /> Edit
+            </button>
+          </div>
         </div>
       )}
     </div>

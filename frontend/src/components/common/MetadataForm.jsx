@@ -1,5 +1,6 @@
 // frontend/src/components/common/MetadataForm.jsx
 import React, { useMemo, useEffect } from "react";
+import SearchableSelect from "./SearchableSelect";
 
 const INITIATION_OPTIONS = {
   Internal: ["Merchandiser", "BDM", "MD", "Cloning"],
@@ -36,7 +37,7 @@ export function formatAutoSketchNumber({
     ? parseInt(sketchDate.split("-")[0], 10)
     : new Date().getFullYear();
   const yearOffset = year - 2024;
-  const yearChar = String.fromCharCode(Math.max(65, 90 - yearOffset)); // 2024 -> Z, 2025 -> Y, 2026 -> X
+  const yearChar = String.fromCharCode(Math.max(65, 90 - yearOffset));
 
   const prodCode = dropdowns?.main_category_codes?.[mainCategory] || "";
   const salesCode =
@@ -61,7 +62,7 @@ export function getInitialMetadataForm(defaultMainCategory = "") {
     grade: "",
     style_number: "",
     initiation_type: "Internal",
-    initiation_trigger: "Merchandiser",
+    initiation_trigger: "",
     creative_designer: "",
     concept_designer_1: "",
     concept_designer_2: "",
@@ -73,6 +74,7 @@ export function getInitialMetadataForm(defaultMainCategory = "") {
     metal_weight: "",
     diamond_type: "",
     diamond_weight: "",
+    setting_type: "",
     shapes: [],
     cuts: [],
     colour_stones: [],
@@ -95,7 +97,7 @@ export function getInitialMetadataForm(defaultMainCategory = "") {
   };
 }
 
-/** Reusable button-chip picker for both single-select and multi-select fields. */
+/** Reusable button-chip picker for single-select and multi-select fields. */
 function ChipGroup({
   label,
   options = [],
@@ -159,7 +161,6 @@ export default function MetadataForm({
   const cascade = dropdowns?.cascade || {};
   const isBacklog = mode === "backlog" && !isEditMode;
 
-  // Live-update sketch number whenever inputs change (unless manually overridden)
   useEffect(() => {
     if (isEditMode || !formData.auto_generate_sketch) return;
     const generated = formatAutoSketchNumber({
@@ -212,7 +213,8 @@ export default function MetadataForm({
   const setField = (key, value) =>
     setFormData((prev) => ({ ...prev, [key]: value }));
 
-  const toggleOptional = (key, value) =>
+  // Every single-select chip toggles off when clicked a second time
+  const toggleSingle = (key, value) =>
     setFormData((prev) => ({ ...prev, [key]: prev[key] === value ? "" : value }));
 
   const toggleMulti = (key, value, max = null) => {
@@ -231,9 +233,9 @@ export default function MetadataForm({
       {/* ════════════ COLUMN 1 (LEFT) ════════════ */}
       <div className="space-y-3">
         {/* 1. Identity, Date, Grade & Designers */}
-        <div className="rounded-xl border border-slate-200 bg-white p-3 shadow-xs space-y-2">
+        <div className="rounded-xl border border-slate-200 bg-white p-3 shadow-xs space-y-2.5">
           <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400 block border-b pb-1">
-            {isBacklog ? "1. Identity & Date" : "1. Identity, Date, Grade & Designers"}
+            {isBacklog ? "1. Identity, Date & Concept Designer" : "1. Identity, Date, Grade & Designers"}
           </span>
 
           <div className={`grid ${isBacklog ? "grid-cols-1" : "grid-cols-2"} gap-2`}>
@@ -300,12 +302,23 @@ export default function MetadataForm({
                 label="Grade"
                 options={GRADE_OPTIONS}
                 selected={formData.grade}
-                onSelect={(g) => toggleOptional("grade", g)}
+                onSelect={(g) => toggleSingle("grade", g)}
               />
             )}
           </div>
 
-          {!isBacklog && (
+          {/* Backlog Mode: Concept Designer 1 only */}
+          {isBacklog ? (
+            <div className="pt-1 border-t border-slate-100">
+              <SearchableSelect
+                label="Concept Designer 1"
+                options={dropdowns.designers || []}
+                value={formData.concept_designer_1 || ""}
+                onChange={(val) => setField("concept_designer_1", val)}
+                placeholder="Search concept designer..."
+              />
+            </div>
+          ) : (
             <>
               <div className="pt-1 border-t border-slate-100">
                 <label className="block text-[10px] font-bold text-slate-700 mb-1">
@@ -321,7 +334,7 @@ export default function MetadataForm({
                           setFormData((prev) => ({
                             ...prev,
                             initiation_type: t,
-                            initiation_trigger: INITIATION_OPTIONS[t][0],
+                            initiation_trigger: prev.initiation_type === t ? prev.initiation_trigger : "",
                           }))
                         }
                         className={`px-2 py-0.5 rounded text-[10px] font-bold transition ${
@@ -337,38 +350,37 @@ export default function MetadataForm({
                   <ChipGroup
                     options={INITIATION_OPTIONS[formData.initiation_type] || []}
                     selected={formData.initiation_trigger}
-                    onSelect={(v) => setField("initiation_trigger", v)}
+                    onSelect={(v) => toggleSingle("initiation_trigger", v)}
                     tone="rose"
                   />
                 </div>
               </div>
 
-              <ChipGroup
-                label="Creative Designer"
-                options={dropdowns.designers}
-                selected={formData.creative_designer}
-                onSelect={(d) => setField("creative_designer", d)}
-                maxHeight="max-h-14 overflow-y-auto"
-              />
+              <div className="grid grid-cols-1 gap-2 pt-1 border-t border-slate-100">
+                <SearchableSelect
+                  label="Creative Designer"
+                  options={dropdowns.designers || []}
+                  value={formData.creative_designer || ""}
+                  onChange={(val) => setField("creative_designer", val)}
+                  placeholder="Search creative designer..."
+                />
 
-              <div className="grid grid-cols-2 gap-2 pt-1 border-t border-slate-100">
-                <ChipGroup
-                  label="Concept Designer 1"
-                  options={dropdowns.designers}
-                  selected={formData.concept_designer_1}
-                  onSelect={(d) => setField("concept_designer_1", d)}
-                  size="xs"
-                  maxHeight="max-h-12 overflow-y-auto"
-                />
-                <ChipGroup
-                  label="Concept Designer 2 (Opt)"
-                  options={dropdowns.designers}
-                  selected={formData.concept_designer_2}
-                  onSelect={(d) => toggleOptional("concept_designer_2", d)}
-                  tone="rose"
-                  size="xs"
-                  maxHeight="max-h-12 overflow-y-auto"
-                />
+                <div className="grid grid-cols-2 gap-2">
+                  <SearchableSelect
+                    label="Concept Designer 1"
+                    options={dropdowns.designers || []}
+                    value={formData.concept_designer_1 || ""}
+                    onChange={(val) => setField("concept_designer_1", val)}
+                    placeholder="Select designer..."
+                  />
+                  <SearchableSelect
+                    label="Concept Designer 2 (Opt)"
+                    options={dropdowns.designers || []}
+                    value={formData.concept_designer_2 || ""}
+                    onChange={(val) => setField("concept_designer_2", val)}
+                    placeholder="Select designer..."
+                  />
+                </div>
               </div>
             </>
           )}
@@ -387,7 +399,7 @@ export default function MetadataForm({
             onSelect={(cat) =>
               setFormData((prev) => ({
                 ...prev,
-                main_category: cat,
+                main_category: prev.main_category === cat ? "" : cat,
                 categories: [],
                 subcategory_1: [],
                 subcategory_2: [],
@@ -430,10 +442,10 @@ export default function MetadataForm({
 
       {/* ════════════ COLUMN 2 (RIGHT) ════════════ */}
       <div className="space-y-3">
-        {/* 3. Metal, Diamond & Gemstones */}
+        {/* 3. Metal, Diamond, Gemstones & Setting Type */}
         <div className="rounded-xl border border-slate-200 bg-white p-3 shadow-xs space-y-2">
           <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400 block border-b pb-1">
-            3. Metal, Diamond & Gemstones
+            3. Metal, Diamond, Setting & Gemstones
           </span>
 
           <div className="grid grid-cols-3 gap-2">
@@ -442,7 +454,7 @@ export default function MetadataForm({
                 label="Metal Type"
                 options={dropdowns.metals}
                 selected={formData.metal_type}
-                onSelect={(m) => setField("metal_type", m)}
+                onSelect={(m) => toggleSingle("metal_type", m)}
                 size="xs"
               />
             </div>
@@ -467,7 +479,7 @@ export default function MetadataForm({
                 label="Diamond Type"
                 options={dropdowns.diamonds}
                 selected={formData.diamond_type}
-                onSelect={(d) => setField("diamond_type", d)}
+                onSelect={(d) => toggleSingle("diamond_type", d)}
                 size="xs"
               />
             </div>
@@ -484,6 +496,17 @@ export default function MetadataForm({
                 className="w-full rounded border border-slate-300 px-2 py-1 text-xs outline-none focus:border-blue-600"
               />
             </div>
+          </div>
+
+          {/* Setting Type (Single-select, shown in both Backlog & New Sketch) */}
+          <div className="pt-1 border-t border-slate-100">
+            <ChipGroup
+              label="Setting Type"
+              options={dropdowns.setting_types || []}
+              selected={formData.setting_type}
+              onSelect={(st) => toggleSingle("setting_type", st)}
+              size="xs"
+            />
           </div>
 
           <div className="grid grid-cols-3 gap-2 pt-1 border-t border-slate-100">
@@ -526,13 +549,12 @@ export default function MetadataForm({
 
               <div className="grid grid-cols-2 gap-2">
                 <div className="p-2 bg-slate-50 rounded-lg border border-slate-200 space-y-1.5">
-                  <ChipGroup
+                  <SearchableSelect
                     label="Total Wt Designer 1"
-                    options={dropdowns.designers}
-                    selected={formData.total_weight_designer_1}
-                    onSelect={(d) => setField("total_weight_designer_1", d)}
-                    size="xs"
-                    maxHeight="max-h-12 overflow-y-auto"
+                    options={dropdowns.designers || []}
+                    value={formData.total_weight_designer_1 || ""}
+                    onChange={(val) => setField("total_weight_designer_1", val)}
+                    placeholder="Select designer..."
                   />
                   <div>
                     <label className="block text-[9px] font-bold text-slate-600 mb-0.5">
@@ -550,14 +572,12 @@ export default function MetadataForm({
                 </div>
 
                 <div className="p-2 bg-slate-50 rounded-lg border border-slate-200 space-y-1.5">
-                  <ChipGroup
+                  <SearchableSelect
                     label="Total Wt Designer 2 (Opt)"
-                    options={dropdowns.designers}
-                    selected={formData.total_weight_designer_2}
-                    onSelect={(d) => toggleOptional("total_weight_designer_2", d)}
-                    tone="rose"
-                    size="xs"
-                    maxHeight="max-h-12 overflow-y-auto"
+                    options={dropdowns.designers || []}
+                    value={formData.total_weight_designer_2 || ""}
+                    onChange={(val) => setField("total_weight_designer_2", val)}
+                    placeholder="Select designer..."
                   />
                   <div>
                     <label className="block text-[9px] font-bold text-slate-600 mb-0.5">
@@ -592,7 +612,7 @@ export default function MetadataForm({
                     onChange={(e) => setField("customer_number", e.target.value)}
                     className="w-full rounded border border-slate-300 px-2 py-1 text-xs bg-white outline-none focus:border-blue-600"
                   >
-                    <option value="">-- Select Customer Number --</option>
+                    <option value="">-- None --</option>
                     {(dropdowns.customer_numbers || []).map((cn) => (
                       <option key={cn} value={cn}>
                         {cn}
@@ -605,7 +625,7 @@ export default function MetadataForm({
                   label="Market"
                   options={dropdowns.markets}
                   selected={formData.market}
-                  onSelect={(m) => setField("market", m)}
+                  onSelect={(m) => toggleSingle("market", m)}
                   size="xs"
                 />
               </div>

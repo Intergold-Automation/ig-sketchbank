@@ -13,7 +13,7 @@ from sqlalchemy.orm import Session
 from ..database import models
 from ..database.database import SessionLocal, get_db
 from ..services.embedding_service import extract_vector_from_file_path
-from .auth import get_current_user
+from .auth import get_current_user , require_admin , require_merchandiser
 
 router = APIRouter(prefix="/api/metadata", tags=["Metadata & Queue"])
 
@@ -49,6 +49,7 @@ class SketchForm(BaseModel):
     shapes: List[str] = []
     cuts: List[str] = []
     colour_stones: List[str] = []
+    setting_type: Optional[str] = None
 
     total_weight_designer_1: Optional[str] = None
     total_weight_1: Optional[float] = None
@@ -196,6 +197,8 @@ def get_master_dropdowns(db: Session = Depends(get_db)):
         "markets": [mkt.name for mkt in db.query(models.Market).all()],
         "designers": [des.name for des in db.query(models.Designer).all()],
         "customer_numbers": [cn.name for cn in db.query(models.CustomerNumber).all()],
+        "setting_types": [st.name for st in db.query(models.SettingType).order_by(models.SettingType.name.asc()).all()],
+        
     }
 
 
@@ -298,6 +301,7 @@ def submit_metadata(
         shapes=data.shapes,
         cuts=data.cuts,
         colour_stones=data.colour_stones,
+        setting_type=data.setting_type,
         total_weight_designer_1=data.total_weight_designer_1,
         total_weight_1=data.total_weight_1,
         total_weight_designer_2=data.total_weight_designer_2,
@@ -387,6 +391,7 @@ def update_product_metadata(
     record.shapes = data.shapes
     record.cuts = data.cuts
     record.colour_stones = data.colour_stones
+    record.setting_type = data.setting_type
     record.total_weight_designer_1 = data.total_weight_designer_1
     record.total_weight_1 = data.total_weight_1
     record.total_weight_designer_2 = data.total_weight_designer_2
@@ -416,3 +421,40 @@ def update_product_metadata(
         "sketch_number": record.sketch_number,
         "style_number": record.style_number,
     }
+    
+
+class ReviewStatusRequest(BaseModel):
+    review_status: str  # "REVIEWED" or "NOT_REVIEWED"
+
+
+@router.patch("/products/{metadata_id}/review-status")
+def toggle_review_status(
+    metadata_id: int,
+    data: ReviewStatusRequest,
+    db: Session = Depends(get_db),
+    current_user: models.User = Depends(require_merchandiser),
+):
+    new_status = data.review_status.strip().upper()
+    if new_status not in {"REVIEWED", "NOT_REVIEWED"}:
+        raise HTTPException(status_code=400, detail="review_status must be 'REVIEWED' or 'NOT_REVIEWED'.")
+
+    record = db.query(models.ProductMetadata).filter_by(id=metadata_id).first()
+    if not record:
+        raise HTTPException(status_code=404, detail="Product metadata not found.")
+
+    record.review_status = new_status
+    record.updated_at = datetime.now(timezone.utc)
+
+    db.add(
+        models.AuditLog(
+            user_id=current_user.id,
+            username=current_user.username,
+            action="REVIEW_STATUS_CHANGE",
+            style_number=record.style_number,
+            details=f"Marked {record.sketch_number} as {new_status}",
+        )
+    )
+    db.commit()
+    return {"message": f"Marked as {new_status}", "review_status": record.review_status}
+
+

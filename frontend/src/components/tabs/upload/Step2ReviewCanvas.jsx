@@ -32,11 +32,17 @@ export default function Step2ReviewCanvas({
   const scaleY = imgDimensions ? imgDimensions.height / activePage.original_height : 1;
   const activeStrokes = pageErases[currentPageIdx] || [];
 
+  const clampPoint = (x, y) => ({
+    x: Math.max(0, Math.min(activePage.original_width, x)),
+    y: Math.max(0, Math.min(activePage.original_height, y)),
+  });
+
   const handleMouseDown = (e) => {
     if (!imageRef.current) return;
     const rect = imageRef.current.getBoundingClientRect();
-    const origX = (e.clientX - rect.left) / scaleX;
-    const origY = (e.clientY - rect.top) / scaleY;
+    const rawX = (e.clientX - rect.left) / scaleX;
+    const rawY = (e.clientY - rect.top) / scaleY;
+    const { x: origX, y: origY } = clampPoint(rawX, rawY);
 
     setIsDrawing(true);
     if (reviewTool === "erase") {
@@ -50,8 +56,9 @@ export default function Step2ReviewCanvas({
   const handleMouseMove = (e) => {
     if (!imageRef.current) return;
     const rect = imageRef.current.getBoundingClientRect();
-    const currentX = (e.clientX - rect.left) / scaleX;
-    const currentY = (e.clientY - rect.top) / scaleY;
+    const rawX = (e.clientX - rect.left) / scaleX;
+    const rawY = (e.clientY - rect.top) / scaleY;
+    const { x: currentX, y: currentY } = clampPoint(rawX, rawY);
 
     if (reviewTool === "erase") {
       setCursorPos({ x: e.clientX - rect.left, y: e.clientY - rect.top });
@@ -101,6 +108,7 @@ export default function Step2ReviewCanvas({
     setTempBox(null);
     setCurrentStroke([]);
   };
+  
 
   const undoLastErase = () => {
     setPageErases((prev) => {
@@ -312,9 +320,9 @@ export default function Step2ReviewCanvas({
         </div>
       </div>
 
-      {/* Canvas Container */}
+      {/* Whiteboard Margin Container (lets you crop sketches right on the page border) */}
       <div
-        className={`relative border border-slate-300 rounded-xl overflow-hidden self-center select-none bg-slate-50 ${
+        className={`w-full overflow-auto border border-slate-300 rounded-xl bg-white p-12 flex justify-center select-none ${
           reviewTool === "erase" ? "cursor-none" : "cursor-crosshair"
         }`}
         onMouseDown={handleMouseDown}
@@ -325,87 +333,90 @@ export default function Step2ReviewCanvas({
           if (isDrawing) handleMouseUp();
         }}
       >
-        <img
-          ref={imageRef}
-          src={getImageUrl(activePage.page_image_url)}
-          alt="Page Scan"
-          onLoad={(e) => {
-            const target = e.currentTarget;
-            setImgDimensions({ width: target.clientWidth, height: target.clientHeight });
-          }}
-          className="max-h-[680px] w-auto object-contain block pointer-events-none"
-        />
-
-        <svg
-          className="absolute inset-0 w-full h-full pointer-events-none"
-          style={{ width: imgDimensions?.width || "100%", height: imgDimensions?.height || "100%" }}
-        >
-          {[...activeStrokes, ...(currentStroke.length ? [currentStroke] : [])].map(
-            (stroke, sIdx) =>
-              stroke.map((pt, pIdx) => (
-                <circle
-                  key={`${sIdx}-${pIdx}`}
-                  cx={pt.x * scaleX}
-                  cy={pt.y * scaleY}
-                  r={pt.r * scaleX}
-                  fill="#ffffff"
-                />
-              ))
-          )}
-        </svg>
-
-        {reviewTool === "erase" && cursorPos && (
-          <div
-            style={{
-              left: cursorPos.x - brushRadius * scaleX,
-              top: cursorPos.y - brushRadius * scaleX,
-              width: brushRadius * 2 * scaleX,
-              height: brushRadius * 2 * scaleX,
+        <div className="relative inline-block border border-dashed border-slate-300 bg-slate-50">
+          <img
+            ref={imageRef}
+            src={getImageUrl(activePage.page_image_url)}
+            alt="Page Scan"
+            onLoad={(e) => {
+              const target = e.currentTarget;
+              setImgDimensions({ width: target.clientWidth, height: target.clientHeight });
             }}
-            className="absolute rounded-full border-2 border-rose-500 bg-white/70 pointer-events-none"
+            className="max-h-[680px] w-auto object-contain block pointer-events-none"
           />
-        )}
 
-        {currentBoxes.map((box, idx) => (
-          <div
-            key={idx}
-            style={{
-              left: box.x1 * scaleX,
-              top: box.y1 * scaleY,
-              width: (box.x2 - box.x1) * scaleX,
-              height: (box.y2 - box.y1) * scaleY,
-            }}
-            className={`absolute border-2 border-rose-500 bg-rose-500/10 group flex items-start justify-end p-1 transition ${
-              reviewTool === "erase" ? "pointer-events-none opacity-60" : "hover:bg-rose-500/25"
-            }`}
+          <svg
+            className="absolute inset-0 w-full h-full pointer-events-none"
+            style={{ width: imgDimensions?.width || "100%", height: imgDimensions?.height || "100%" }}
           >
-            {reviewTool === "box" && (
-              <button
-                onClick={(e) => {
-                  e.stopPropagation();
-                  setCurrentBoxes((prev) => prev.filter((_, i) => i !== idx));
-                }}
-                title="Delete Box"
-                className="w-5 h-5 bg-rose-600 text-white rounded-full text-[10px] flex items-center justify-center font-bold shadow hover:bg-rose-700"
-              >
-                ✕
-              </button>
+            {[...activeStrokes, ...(currentStroke.length ? [currentStroke] : [])].map(
+              (stroke, sIdx) =>
+                stroke.map((pt, pIdx) => (
+                  <circle
+                    key={`${sIdx}-${pIdx}`}
+                    cx={pt.x * scaleX}
+                    cy={pt.y * scaleY}
+                    r={pt.r * scaleX}
+                    fill="#ffffff"
+                  />
+                ))
             )}
-          </div>
-        ))}
+          </svg>
 
-        {tempBox && reviewTool === "box" && (
-          <div
-            style={{
-              left: tempBox.x1 * scaleX,
-              top: tempBox.y1 * scaleY,
-              width: (tempBox.x2 - tempBox.x1) * scaleX,
-              height: (tempBox.y2 - tempBox.y1) * scaleY,
-            }}
-            className="absolute border-2 border-blue-500 bg-blue-500/20 pointer-events-none"
-          />
-        )}
+          {reviewTool === "erase" && cursorPos && (
+            <div
+              style={{
+                left: cursorPos.x - brushRadius * scaleX,
+                top: cursorPos.y - brushRadius * scaleX,
+                width: brushRadius * 2 * scaleX,
+                height: brushRadius * 2 * scaleX,
+              }}
+              className="absolute rounded-full border-2 border-rose-500 bg-white/70 pointer-events-none"
+            />
+          )}
+
+          {currentBoxes.map((box, idx) => (
+            <div
+              key={idx}
+              style={{
+                left: box.x1 * scaleX,
+                top: box.y1 * scaleY,
+                width: (box.x2 - box.x1) * scaleX,
+                height: (box.y2 - box.y1) * scaleY,
+              }}
+              className={`absolute border-2 border-rose-500 bg-rose-500/10 group flex items-start justify-end p-1 transition ${
+                reviewTool === "erase" ? "pointer-events-none opacity-60" : "hover:bg-rose-500/25"
+              }`}
+            >
+              {reviewTool === "box" && (
+                <button
+                  onMouseDown={(e) => e.stopPropagation()}
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    setCurrentBoxes((prev) => prev.filter((_, i) => i !== idx));
+                  }}
+                  title="Delete Box"
+                  className="w-5 h-5 bg-rose-600 text-white rounded-full text-[10px] flex items-center justify-center font-bold shadow hover:bg-rose-700"
+                >
+                  ✕
+                </button>
+              )}
+            </div>
+          ))}
+
+          {tempBox && reviewTool === "box" && (
+            <div
+              style={{
+                left: tempBox.x1 * scaleX,
+                top: tempBox.y1 * scaleY,
+                width: (tempBox.x2 - tempBox.x1) * scaleX,
+                height: (tempBox.y2 - tempBox.y1) * scaleY,
+              }}
+              className="absolute border-2 border-blue-500 bg-blue-500/20 pointer-events-none"
+            />
+          )}
+        </div>
       </div>
-    </div>
+      </div>
   );
 }

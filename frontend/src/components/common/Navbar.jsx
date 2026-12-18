@@ -4,7 +4,6 @@ import React from "react";
 const BASE_TABS = [
   "Sketch Upload",
   "Textual Search",
-  "Image Similarity",
   "Master Data",
   "Productivity Report",
   "Logs",

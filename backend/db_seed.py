@@ -4,8 +4,9 @@ from app.database import models
 from app.routers.auth import hash_password
 
 INITIAL_USERS = [
-    ("admin", "admin123", "admin"),      # Change password after first login
-    ("designer1", "pass123", "designer"),  # Handy for testing non-admin access
+    ("admin", "admin123", "admin"),
+    ("designer1", "pass123", "designer"),
+    ("merchandiser1", "pass123", "merchandiser"),
 ]
 
 CASCADE_DATA = {
@@ -63,9 +64,9 @@ SHAPES = ["Round", "Pear", "Princess", "Baguette", "Oval", "Marquise"]
 CUTS = ["Full - Brilliant", "Single", "Modified"]
 COLOUR_STONES = ["Ruby", "Sapphire", "Emerald", "amethyst", "citrine", "quartz"]
 MARKETS = ["AU", "UK", "EU", "FR", "USO", "USM", "ROW"]
-CUSTOMER_NUMBERS = ["Signet", "MHJ", "Thom", "QVC", "TFG"]
+CUSTOMER_NUMBERS = ["10000", "10100", "10200", "10300", "10400"]
 DESIGNERS = ["Anurag", "Sandip", "Raju", "Snehal", "Imanur", "Asmita", "Farooq", "Jijai", "Khushbu", "Poonam", "Harshita", "Prachi", "Mangesh"]
-
+SETTING_TYPES = ["Prong", "Bezel", "Pave", "Channel", "Tension", "Halo", "Flush", "Invisible"]
 
 def seed():
     db = SessionLocal()
@@ -92,6 +93,7 @@ def seed():
             (models.Market, MARKETS),
             (models.CustomerNumber, CUSTOMER_NUMBERS),
             (models.Designer, DESIGNERS),
+            (models.SettingType, SETTING_TYPES),
         ]
         for model_cls, values in simple_lookups:
             for val in values:

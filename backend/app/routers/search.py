@@ -1,8 +1,10 @@
 # backend/app/routers/search.py
 import os
-from typing import Optional
+from datetime import date
+from typing import List, Optional
 
-from fastapi import APIRouter, Depends, Query
+from fastapi import APIRouter, Depends
+from pydantic import BaseModel
 from sqlalchemy import String, cast, or_
 from sqlalchemy.orm import Session
 
@@ -12,63 +14,157 @@ from ..database.database import get_db
 router = APIRouter(prefix="/api/search", tags=["Catalog & Textual Search"])
 
 
-@router.get("/products")
-def search_products(
-    q: Optional[str] = Query(None, description="Free text search across style, sketch, remarks, collection"),
-    main_category: Optional[str] = Query(None),
-    category: Optional[str] = Query(None),
-    metal_type: Optional[str] = Query(None),
-    diamond_type: Optional[str] = Query(None),
-    creative_designer: Optional[str] = Query(None),
-    customer_number: Optional[str] = Query(None),
-    market: Optional[str] = Query(None),
-    is_exclusive: Optional[bool] = Query(None),
-    page: int = Query(1, ge=1),
-    limit: int = Query(24, ge=1, le=100),
-    db: Session = Depends(get_db),
-):
+class SearchFilters(BaseModel):
+    q: Optional[str] = None
+    date_from: Optional[date] = None
+    date_to: Optional[date] = None
+
+    main_categories: List[str] = []
+    categories: List[str] = []
+    subcategories_1: List[str] = []
+    subcategories_2: List[str] = []
+    grades: List[str] = []
+    initiation_triggers: List[str] = []
+    customer_numbers: List[str] = []
+    markets: List[str] = []
+    concept_designers: List[str] = []
+    total_weight_designers: List[str] = []
+    metal_types: List[str] = []
+    metal_weight_min: Optional[float] = None
+    metal_weight_max: Optional[float] = None
+    diamond_types: List[str] = []
+    diamond_weight_min: Optional[float] = None
+    diamond_weight_max: Optional[float] = None
+    shapes: List[str] = []
+    cuts: List[str] = []
+    colour_stones: List[str] = []
+    setting_types: List[str] = []
+    review_statuses: List[str] = []
+    is_exclusive: Optional[bool] = None
+
+    # Optional AI search match IDs (ranked in similarity order)
+    ai_product_ids: Optional[List[int]] = None
+
+    page: int = 1
+    limit: int = 24
+
+
+def filter_json_any(column, values: List[str]):
+    """Matches rows where a JSON list column contains ANY of the selected values (OR)."""
+    return or_(*[cast(column, String).ilike(f'%"{v}"%') for v in values])
+
+
+@router.post("/products")
+def search_products(filters: SearchFilters, db: Session = Depends(get_db)):
+    meta_model = models.ProductMetadata
+    crop_model = models.CroppedProduct
+
     query = (
-        db.query(models.ProductMetadata, models.CroppedProduct)
-        .join(models.CroppedProduct, models.ProductMetadata.cropped_product_id == models.CroppedProduct.id)
-        .filter(models.CroppedProduct.status == "ACTIVE")
+        db.query(meta_model, crop_model)
+        .join(crop_model, meta_model.cropped_product_id == crop_model.id)
+        .filter(crop_model.status == "ACTIVE")
     )
 
-    if q and q.strip():
-        term = f"%{q.strip()}%"
+    # 1. Universal Keyword Search
+    if filters.q and filters.q.strip():
+        term = f"%{filters.q.strip()}%"
         query = query.filter(
             or_(
-                models.ProductMetadata.style_number.ilike(term),
-                models.ProductMetadata.sketch_number.ilike(term),
-                models.ProductMetadata.collection.ilike(term),
-                models.ProductMetadata.remarks.ilike(term),
-                models.ProductMetadata.customer_number.ilike(term),
+                meta_model.style_number.ilike(term),
+                meta_model.sketch_number.ilike(term),
+                meta_model.collection.ilike(term),
+                meta_model.remarks.ilike(term),
+                meta_model.customer_number.ilike(term),
             )
         )
 
-    if main_category:
-        query = query.filter(models.ProductMetadata.main_category == main_category)
-    if metal_type:
-        query = query.filter(models.ProductMetadata.metal_type == metal_type)
-    if diamond_type:
-        query = query.filter(models.ProductMetadata.diamond_type == diamond_type)
-    if creative_designer:
-        query = query.filter(models.ProductMetadata.creative_designer == creative_designer)
-    if customer_number:
-        query = query.filter(models.ProductMetadata.customer_number == customer_number)
-    if market:
-        query = query.filter(models.ProductMetadata.market == market)
-    if is_exclusive is not None:
-        query = query.filter(models.ProductMetadata.is_exclusive == is_exclusive)
-    if category:
-        query = query.filter(cast(models.ProductMetadata.categories, String).ilike(f'%"{category}"%'))
+    # 2. Date Range (on sketch_date)
+    if filters.date_from:
+        query = query.filter(meta_model.sketch_date >= filters.date_from)
+    if filters.date_to:
+        query = query.filter(meta_model.sketch_date <= filters.date_to)
 
-    total_count = query.count()
-    results = (
-        query.order_by(models.ProductMetadata.updated_at.desc())
-        .offset((page - 1) * limit)
-        .limit(limit)
-        .all()
-    )
+    # 3. Multi-select simple columns (OR within field, AND across fields)
+    if filters.main_categories:
+        query = query.filter(meta_model.main_category.in_(filters.main_categories))
+    if filters.grades:
+        query = query.filter(meta_model.grade.in_(filters.grades))
+    if filters.initiation_triggers:
+        query = query.filter(meta_model.initiation_trigger.in_(filters.initiation_triggers))
+    if filters.customer_numbers:
+        query = query.filter(meta_model.customer_number.in_(filters.customer_numbers))
+    if filters.markets:
+        query = query.filter(meta_model.market.in_(filters.markets))
+    if filters.metal_types:
+        query = query.filter(meta_model.metal_type.in_(filters.metal_types))
+    if filters.diamond_types:
+        query = query.filter(meta_model.diamond_type.in_(filters.diamond_types))
+    if filters.setting_types:
+        query = query.filter(meta_model.setting_type.in_(filters.setting_types))
+    if filters.review_statuses:
+        query = query.filter(meta_model.review_status.in_(filters.review_statuses))
+    if filters.is_exclusive is not None:
+        query = query.filter(meta_model.is_exclusive == filters.is_exclusive)
+
+    # 4. Combined Designer Filters (matches Designer 1 OR Designer 2)
+    if filters.concept_designers:
+        query = query.filter(
+            or_(
+                meta_model.concept_designer_1.in_(filters.concept_designers),
+                meta_model.concept_designer_2.in_(filters.concept_designers),
+            )
+        )
+    if filters.total_weight_designers:
+        query = query.filter(
+            or_(
+                meta_model.total_weight_designer_1.in_(filters.total_weight_designers),
+                meta_model.total_weight_designer_2.in_(filters.total_weight_designers),
+            )
+        )
+
+    # 5. Weight Ranges
+    if filters.metal_weight_min is not None:
+        query = query.filter(meta_model.metal_weight >= filters.metal_weight_min)
+    if filters.metal_weight_max is not None:
+        query = query.filter(meta_model.metal_weight <= filters.metal_weight_max)
+    if filters.diamond_weight_min is not None:
+        query = query.filter(meta_model.diamond_weight >= filters.diamond_weight_min)
+    if filters.diamond_weight_max is not None:
+        query = query.filter(meta_model.diamond_weight <= filters.diamond_weight_max)
+
+    # 6. JSON Multi-select Columns (OR within field)
+    if filters.categories:
+        query = query.filter(filter_json_any(meta_model.categories, filters.categories))
+    if filters.subcategories_1:
+        query = query.filter(filter_json_any(meta_model.subcategory_1, filters.subcategories_1))
+    if filters.subcategories_2:
+        query = query.filter(filter_json_any(meta_model.subcategory_2, filters.subcategories_2))
+    if filters.shapes:
+        query = query.filter(filter_json_any(meta_model.shapes, filters.shapes))
+    if filters.cuts:
+        query = query.filter(filter_json_any(meta_model.cuts, filters.cuts))
+    if filters.colour_stones:
+        query = query.filter(filter_json_any(meta_model.colour_stones, filters.colour_stones))
+
+    # 7. Combine with AI search results (keep similarity ranking order)
+    if filters.ai_product_ids is not None:
+        if len(filters.ai_product_ids) == 0:
+            return {"total": 0, "page": filters.page, "limit": filters.limit, "products": []}
+        query = query.filter(crop_model.id.in_(filters.ai_product_ids))
+        all_matches = query.all()
+        rank_map = {pid: idx for idx, pid in enumerate(filters.ai_product_ids)}
+        all_matches.sort(key=lambda pair: rank_map.get(pair[1].id, 999999))
+        total_count = len(all_matches)
+        start = (filters.page - 1) * filters.limit
+        results = all_matches[start : start + filters.limit]
+    else:
+        total_count = query.count()
+        results = (
+            query.order_by(meta_model.updated_at.desc())
+            .offset((filters.page - 1) * filters.limit)
+            .limit(filters.limit)
+            .all()
+        )
 
     items = []
     for meta, cropped in results:
@@ -90,6 +186,7 @@ def search_products(
             "metal_weight": meta.metal_weight,
             "diamond_type": meta.diamond_type,
             "diamond_weight": meta.diamond_weight,
+            "setting_type": meta.setting_type,
             "shapes": meta.shapes or [],
             "cuts": meta.cuts or [],
             "colour_stones": meta.colour_stones or [],
@@ -107,13 +204,14 @@ def search_products(
             "remarks": meta.remarks,
             "assets": meta.assets or {},
             "additional_photos": meta.additional_photos or {},
+            "review_status": meta.review_status or "NOT_REVIEWED",
             "image_url": f"/storage/cropped_products/{os.path.basename(cropped.cropped_image_path)}",
             "updated_at": meta.updated_at.isoformat() if meta.updated_at else None,
         })
 
     return {
         "total": total_count,
-        "page": page,
-        "limit": limit,
+        "page": filters.page,
+        "limit": filters.limit,
         "products": items,
     }

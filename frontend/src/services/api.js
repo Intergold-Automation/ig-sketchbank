@@ -186,9 +186,20 @@ export const api = {
     });
   },
 
-  // --- 5. TEXTUAL SEARCH ---
+  // --- 4. METADATA & PENDING QUEUE (add this inside api) ---
+  toggleReviewStatus(metadataId, reviewStatus) {
+    return request(`/api/metadata/products/${metadataId}/review-status`, {
+      method: "PATCH",
+      body: JSON.stringify({ review_status: reviewStatus }),
+    });
+  },
+
+  // --- 5. TEXTUAL SEARCH (replace existing searchProducts) ---
   searchProducts(filters = {}) {
-    return request(`/api/search/products${buildQuery(filters)}`);
+    return request("/api/search/products", {
+      method: "POST",
+      body: JSON.stringify(filters),
+    });
   },
 
   // --- 6. IMAGE & TEXT SIMILARITY SEARCH ---

@@ -25,7 +25,7 @@ def run_similarity_search(
     db: Session,
     main_category: Optional[str] = None,
     min_similarity: float = 0.0,
-    limit: int = 24,
+    limit: int = 2000,
     exclude_cropped_id: Optional[int] = None,
 ):
     """Shared helper that scores active catalog embeddings against one query vector."""
@@ -81,7 +81,7 @@ async def search_by_uploaded_image(
     file: UploadFile = File(...),
     main_category: Optional[str] = Query(None),
     min_similarity: float = Query(0.60, ge=0.0, le=1.0),
-    limit: int = Query(20, ge=1, le=100),
+    limit: int = Query(20, ge=1, le=2000),
     db: Session = Depends(get_db),
 ):
     file_bytes = await file.read()
@@ -98,7 +98,7 @@ def search_by_text_prompt(
     q: str = Query(..., min_length=2),
     main_category: Optional[str] = Query(None),
     min_similarity: float = Query(0.10, ge=0.0, le=1.0),
-    limit: int = Query(24, ge=1, le=100),
+    limit: int = Query(24, ge=1, le=2000),
     db: Session = Depends(get_db),
 ):
     query_vec = extract_vector_from_text(q)
@@ -108,7 +108,7 @@ def search_by_text_prompt(
 @router.get("/by-product/{cropped_product_id}")
 def find_similar_to_existing_product(
     cropped_product_id: int,
-    limit: int = Query(10, ge=1, le=50),
+    limit: int = Query(10, ge=1, le=2000),
     db: Session = Depends(get_db),
 ):
     target_emb = (

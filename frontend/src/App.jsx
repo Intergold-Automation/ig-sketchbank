@@ -10,7 +10,6 @@ import {
 import Navbar from "./components/common/Navbar";
 import Tab1Upload from "./components/tabs/Tab1Upload";
 import TextualSearch from "./components/tabs/TextualSearch";
-import ImageSimilarity from "./components/tabs/ImageSimilarity";
 import MasterManager from "./components/tabs/MasterManager";
 import ProductivityReport from "./components/tabs/ProductivityReport";
 import LogsViewer from "./components/tabs/LogsViewer";
@@ -100,9 +99,7 @@ export default function App() {
       case "Sketch Upload":
         return <Tab1Upload userId={user.user_id} />;
       case "Textual Search":
-        return <TextualSearch />;
-      case "Image Similarity":
-        return <ImageSimilarity />;
+        return <TextualSearch userRole={user.role} />;
       case "Master Data":
         return <MasterManager />;
       case "Productivity Report":

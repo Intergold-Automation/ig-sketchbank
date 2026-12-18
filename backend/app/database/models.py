@@ -138,6 +138,12 @@ class CustomerNumber(Base):
     __tablename__ = "customer_numbers"
     id = Column(Integer, primary_key=True, index=True)
     name = Column(String(100), unique=True, nullable=False)
+    
+class SettingType(Base):
+    __tablename__ = "setting_types"
+    id = Column(Integer, primary_key=True, index=True)
+    name = Column(String, unique=True, nullable=False)
+    
 
 
 # --- 4. PRODUCT METADATA ---
@@ -174,6 +180,9 @@ class ProductMetadata(Base):
     shapes = Column(JSON, default=list)
     cuts = Column(JSON, default=list)
     colour_stones = Column(JSON, default=list)
+    setting_type = Column(String(100), nullable=True)
+    review_status = Column(String(30), default="NOT_REVIEWED", nullable=False)  # "NOT_REVIEWED" or "REVIEWED"
+    
 
     # 4. Designer Total Weight Lineage
     total_weight_designer_1 = Column(String(100), nullable=True)

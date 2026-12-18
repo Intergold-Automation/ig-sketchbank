@@ -23,6 +23,7 @@ ENTITY_MAP = {
     "colour_stones": models.ColourStone,
     "customer_numbers": models.CustomerNumber,
     "markets": models.Market,
+    "setting_types": models.SettingType,
 }
 
 
