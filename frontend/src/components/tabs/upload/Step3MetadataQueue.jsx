@@ -124,8 +124,6 @@ export default function Step3MetadataQueue({
         ...formData,
         metal_weight: formData.metal_weight ? parseFloat(formData.metal_weight) : null,
         diamond_weight: formData.diamond_weight ? parseFloat(formData.diamond_weight) : null,
-        total_weight_1: formData.total_weight_1 ? parseFloat(formData.total_weight_1) : null,
-        total_weight_2: formData.total_weight_2 ? parseFloat(formData.total_weight_2) : null,
       });
 
       onSavedMessage(
@@ -187,10 +185,11 @@ export default function Step3MetadataQueue({
 
   return (
     <>
-      <div className="flex h-[840px] bg-white border border-slate-200 rounded-2xl overflow-hidden shadow-sm">
-        {/* LEFT SIDEBAR: Queue & Preview */}
-        <div className="w-72 border-r border-slate-200 bg-slate-50/50 p-4 flex flex-col shrink-0">
-          {selectedQueueItem ? (
+      <div className="flex min-h-[520px] bg-white border border-slate-200 rounded-2xl overflow-hidden shadow-sm">
+        {/* LEFT SIDEBAR: Queue & Preview (matches right panel height exactly) */}
+        <div className="w-72 border-r border-slate-200 bg-slate-50/50 relative shrink-0">
+          <div className="absolute inset-0 p-4 flex flex-col">
+            {selectedQueueItem ? (
             <div
               onClick={() => setZoomImageUrl(getImageUrl(selectedQueueItem.image_url))}
               title="Click to zoom"
@@ -264,11 +263,11 @@ export default function Step3MetadataQueue({
             })}
           </div>
         </div>
-
+    </div>
         {/* RIGHT MAIN PANEL */}
-        <div className="flex-1 flex flex-col h-full overflow-hidden bg-white">
+        <div className="flex-1 flex flex-col bg-white">
           {selectedQueueItem ? (
-            <div className="flex-1 overflow-y-auto p-4 pb-24 space-y-3">
+            <div className="p-4 space-y-3">
               <div className="flex flex-wrap justify-between items-center gap-2 border-b border-slate-100 pb-2.5">
                 <div>
                   <h2 className="text-sm font-bold text-slate-900">
@@ -347,6 +346,7 @@ export default function Step3MetadataQueue({
           )}
         </div>
       </div>
+    
 
       <ImageZoomModal
         imageUrl={zoomImageUrl}

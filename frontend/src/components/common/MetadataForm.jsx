@@ -1,5 +1,5 @@
 // frontend/src/components/common/MetadataForm.jsx
-import React, { useMemo, useEffect } from "react";
+import React, { useMemo, useEffect, useState } from "react";
 import SearchableSelect from "./SearchableSelect";
 
 const INITIATION_OPTIONS = {
@@ -79,9 +79,7 @@ export function getInitialMetadataForm(defaultMainCategory = "") {
     cuts: [],
     colour_stones: [],
     total_weight_designer_1: "",
-    total_weight_1: "",
     total_weight_designer_2: "",
-    total_weight_2: "",
     customer_number: "",
     market: "",
     is_exclusive: false,
@@ -150,6 +148,118 @@ function ChipGroup({
   );
 }
 
+const DESIGNER_ROLES = [
+  { key: "creative_designer", short: "CR", label: "Creative" },
+  { key: "concept_designer_1", short: "CON1", label: "Concept 1" },
+  { key: "concept_designer_2", short: "CON2", label: "Concept 2" },
+  { key: "total_weight_designer_1", short: "TWT1", label: "Total Wt 1" },
+  { key: "total_weight_designer_2", short: "TWT2", label: "Total Wt 2" },
+];
+
+function DesignerRolePicker({ designers = [], formData, setFormData, roles = DESIGNER_ROLES }) {
+  const [activeRole, setActiveRole] = useState(roles[0]?.key || "creative_designer");
+
+  useEffect(() => {
+    if (!roles.some((r) => r.key === activeRole)) {
+      setActiveRole(roles[0]?.key || "creative_designer");
+    }
+  }, [roles, activeRole]);
+
+  const handleAssign = (code) => {
+    setFormData((prev) => ({
+      ...prev,
+      [activeRole]: prev[activeRole] === code ? "" : code,
+    }));
+  };
+
+  const clearRole = (roleKey, e) => {
+    e.stopPropagation();
+    setFormData((prev) => ({ ...prev, [roleKey]: "" }));
+  };
+
+  const getAssignedBadges = (code) =>
+    roles.filter((r) => formData[r.key] === code).map((r) => r.short);
+
+  return (
+    <div className="space-y-2">
+      {/* Top Row: Role Pills */}
+      <div className="flex flex-wrap gap-1.5">
+        {roles.map((r) => {
+          const isCurrent = activeRole === r.key;
+          const val = formData[r.key] || "";
+          return (
+            <button
+              key={r.key}
+              type="button"
+              onClick={() => setActiveRole(r.key)}
+              className={`px-2 py-1 rounded-lg border text-[10px] font-bold flex items-center gap-1 transition ${
+                isCurrent
+                  ? "bg-blue-600 border-blue-600 text-white shadow-xs"
+                  : val
+                  ? "bg-blue-50 border-blue-200 text-blue-700 hover:bg-blue-100"
+                  : "bg-slate-50 border-slate-200 text-slate-600 hover:bg-slate-100"
+              }`}
+            >
+              <span>{r.short}:</span>
+              <span className="font-mono">{val || "—"}</span>
+              {val && (
+                <span
+                  onClick={(e) => clearRole(r.key, e)}
+                  className={`ml-0.5 px-1 rounded hover:bg-black/15 cursor-pointer ${
+                    isCurrent ? "text-white" : "text-slate-500"
+                  }`}
+                >
+                  ×
+                </span>
+              )}
+            </button>
+          );
+        })}
+      </div>
+
+      {/* Bottom Grid: All Active Designer Short Codes */}
+      <div className="flex flex-wrap gap-1 p-2 rounded-lg bg-slate-50 border border-slate-200">
+        {designers.length === 0 ? (
+          <span className="text-[10px] text-slate-400">No active designers found.</span>
+        ) : (
+          designers.map((code) => {
+            const badges = getAssignedBadges(code);
+            const isActiveSelected = formData[activeRole] === code;
+            return (
+              <button
+                key={code}
+                type="button"
+                onClick={() => handleAssign(code)}
+                className={`px-2 py-1 rounded border text-[10px] font-mono font-bold flex items-center gap-1 transition ${
+                  isActiveSelected
+                    ? "bg-blue-600 border-blue-600 text-white shadow-xs"
+                    : badges.length > 0
+                    ? "bg-white border-blue-300 text-blue-700"
+                    : "bg-white border-slate-200 text-slate-700 hover:border-slate-300 hover:bg-slate-100"
+                }`}
+              >
+                <span>{code}</span>
+                {badges.map((b) => (
+                  <span
+                    key={b}
+                    className={`px-1 rounded text-[8px] font-sans font-bold ${
+                      isActiveSelected
+                        ? "bg-white/25 text-white"
+                        : "bg-blue-100 text-blue-700"
+                    }`}
+                  >
+                    {b}
+                  </span>
+                ))}
+              </button>
+            );
+          })
+        )}
+      </div>
+    </div>
+  );
+}
+
 export default function MetadataForm({
   formData,
   setFormData,
@@ -160,6 +270,29 @@ export default function MetadataForm({
 }) {
   const cascade = dropdowns?.cascade || {};
   const isBacklog = mode === "backlog" && !isEditMode;
+
+  const selectableDesigners = useMemo(() => {
+    const active = dropdowns?.active_designers || dropdowns?.designers || [];
+    if (!isEditMode) return active;
+    // In Edit mode, keep any already-assigned Inactive designer visible
+    const assigned = [
+      formData.creative_designer,
+      formData.concept_designer_1,
+      formData.concept_designer_2,
+      formData.total_weight_designer_1,
+      formData.total_weight_designer_2,
+    ].filter(Boolean);
+    return Array.from(new Set([...active, ...assigned]));
+  }, [dropdowns, isEditMode, formData]);
+
+  const selectedCustomerObj = useMemo(() => {
+    if (!formData.customer_number) return null;
+    return (
+      (dropdowns?.customers || []).find(
+        (c) => c.customer_number === formData.customer_number
+      ) || null
+    );
+  }, [dropdowns?.customers, formData.customer_number]);
 
   useEffect(() => {
     if (isEditMode || !formData.auto_generate_sketch) return;
@@ -213,7 +346,6 @@ export default function MetadataForm({
   const setField = (key, value) =>
     setFormData((prev) => ({ ...prev, [key]: value }));
 
-  // Every single-select chip toggles off when clicked a second time
   const toggleSingle = (key, value) =>
     setFormData((prev) => ({ ...prev, [key]: prev[key] === value ? "" : value }));
 
@@ -235,87 +367,135 @@ export default function MetadataForm({
         {/* 1. Identity, Date, Grade & Designers */}
         <div className="rounded-xl border border-slate-200 bg-white p-3 shadow-xs space-y-2.5">
           <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400 block border-b pb-1">
-            {isBacklog ? "1. Identity, Date & Concept Designer" : "1. Identity, Date, Grade & Designers"}
+            {isBacklog
+              ? "1. Identity, Date & Concept Designer"
+              : "1. Identity, Date, Grade & Designers"}
           </span>
 
-          <div className={`grid ${isBacklog ? "grid-cols-1" : "grid-cols-2"} gap-2`}>
-            <div>
-              <div className="flex items-center justify-between mb-0.5">
-                <label className="text-[10px] font-bold text-slate-700">
-                  Sketch Number <span className="text-rose-500">*</span>
-                </label>
-                {!isEditMode && !formData.auto_generate_sketch && (
-                  <button
-                    type="button"
-                    onClick={() => setField("auto_generate_sketch", true)}
-                    className="text-[9px] font-bold text-blue-600 hover:underline"
-                  >
-                    ↺ Reset Auto
-                  </button>
-                )}
-              </div>
-              <input
-                type="text"
-                value={formData.sketch_number}
-                onChange={(e) =>
-                  setFormData((prev) => ({
-                    ...prev,
-                    sketch_number: e.target.value,
-                    auto_generate_sketch: false,
-                  }))
-                }
-                className="w-full rounded border border-slate-300 px-2 py-1 text-xs font-mono font-bold text-slate-800 outline-none focus:border-blue-600"
-              />
-            </div>
-
-            {!isBacklog && (
+          {/* Backlog: Sketch Number & Date side by side */}
+          {isBacklog ? (
+            <div className="grid grid-cols-2 gap-2">
               <div>
-                <label className="block text-[10px] font-bold text-slate-700 mb-0.5">
-                  Style Number
-                </label>
+                <div className="flex items-center justify-between mb-0.5">
+                  <label className="text-[10px] font-bold text-slate-700">
+                    Sketch Number <span className="text-rose-500">*</span>
+                  </label>
+                  {!isEditMode && !formData.auto_generate_sketch && (
+                    <button
+                      type="button"
+                      onClick={() => setField("auto_generate_sketch", true)}
+                      className="text-[9px] font-bold text-blue-600 hover:underline"
+                    >
+                      ↺ Reset Auto
+                    </button>
+                  )}
+                </div>
                 <input
                   type="text"
-                  value={formData.style_number}
-                  onChange={(e) => setField("style_number", e.target.value)}
-                  placeholder="e.g. RG-10000-015 (Optional)"
-                  className="w-full rounded border border-slate-300 px-2 py-1 text-xs font-bold text-blue-600 outline-none focus:border-blue-600"
+                  value={formData.sketch_number}
+                  onChange={(e) =>
+                    setFormData((prev) => ({
+                      ...prev,
+                      sketch_number: e.target.value,
+                      auto_generate_sketch: false,
+                    }))
+                  }
+                  className="w-full rounded border border-slate-300 px-2 py-1 text-xs font-mono font-bold text-slate-800 outline-none focus:border-blue-600"
                 />
               </div>
-            )}
-          </div>
 
-          <div className={`grid ${isBacklog ? "grid-cols-1" : "grid-cols-2"} gap-2 pt-1 border-t border-slate-100`}>
-            <div>
-              <label className="block text-[10px] font-bold text-slate-700 mb-0.5">
-                Sketch Date
-              </label>
-              <input
-                type="date"
-                value={formData.sketch_date || getTodayDateString()}
-                onChange={(e) => setField("sketch_date", e.target.value)}
-                className="w-full rounded border border-slate-300 px-2 py-1 text-xs outline-none focus:border-blue-600"
-              />
+              <div>
+                <label className="block text-[10px] font-bold text-slate-700 mb-0.5">
+                  Sketch Date
+                </label>
+                <input
+                  type="date"
+                  value={formData.sketch_date || getTodayDateString()}
+                  onChange={(e) => setField("sketch_date", e.target.value)}
+                  className="w-full rounded border border-slate-300 px-2 py-1 text-xs outline-none focus:border-blue-600"
+                />
+              </div>
             </div>
+          ) : (
+            <>
+              <div className="grid grid-cols-2 gap-2">
+                <div>
+                  <div className="flex items-center justify-between mb-0.5">
+                    <label className="text-[10px] font-bold text-slate-700">
+                      Sketch Number <span className="text-rose-500">*</span>
+                    </label>
+                    {!isEditMode && !formData.auto_generate_sketch && (
+                      <button
+                        type="button"
+                        onClick={() => setField("auto_generate_sketch", true)}
+                        className="text-[9px] font-bold text-blue-600 hover:underline"
+                      >
+                        ↺ Reset Auto
+                      </button>
+                    )}
+                  </div>
+                  <input
+                    type="text"
+                    value={formData.sketch_number}
+                    onChange={(e) =>
+                      setFormData((prev) => ({
+                        ...prev,
+                        sketch_number: e.target.value,
+                        auto_generate_sketch: false,
+                      }))
+                    }
+                    className="w-full rounded border border-slate-300 px-2 py-1 text-xs font-mono font-bold text-slate-800 outline-none focus:border-blue-600"
+                  />
+                </div>
 
-            {!isBacklog && (
-              <ChipGroup
-                label="Grade"
-                options={GRADE_OPTIONS}
-                selected={formData.grade}
-                onSelect={(g) => toggleSingle("grade", g)}
-              />
-            )}
-          </div>
+                <div>
+                  <label className="block text-[10px] font-bold text-slate-700 mb-0.5">
+                    Style Number
+                  </label>
+                  <input
+                    type="text"
+                    value={formData.style_number}
+                    onChange={(e) => setField("style_number", e.target.value)}
+                    placeholder="e.g. RG-10000-015 (Optional)"
+                    className="w-full rounded border border-slate-300 px-2 py-1 text-xs font-bold text-blue-600 outline-none focus:border-blue-600"
+                  />
+                </div>
+              </div>
 
-          {/* Backlog Mode: Concept Designer 1 only */}
+              <div className="grid grid-cols-2 gap-2 pt-1 border-t border-slate-100">
+                <div>
+                  <label className="block text-[10px] font-bold text-slate-700 mb-0.5">
+                    Sketch Date
+                  </label>
+                  <input
+                    type="date"
+                    value={formData.sketch_date || getTodayDateString()}
+                    onChange={(e) => setField("sketch_date", e.target.value)}
+                    className="w-full rounded border border-slate-300 px-2 py-1 text-xs outline-none focus:border-blue-600"
+                  />
+                </div>
+
+                <ChipGroup
+                  label="Grade"
+                  options={GRADE_OPTIONS}
+                  selected={formData.grade}
+                  onSelect={(g) => toggleSingle("grade", g)}
+                />
+              </div>
+            </>
+          )}
+
+          {/* Backlog Mode: CON1 only */}
           {isBacklog ? (
             <div className="pt-1 border-t border-slate-100">
-              <SearchableSelect
-                label="Concept Designer 1"
-                options={dropdowns.designers || []}
-                value={formData.concept_designer_1 || ""}
-                onChange={(val) => setField("concept_designer_1", val)}
-                placeholder="Search concept designer..."
+              <label className="block text-[10px] font-bold text-slate-700 mb-1">
+                Concept Designer 1 (CON1)
+              </label>
+              <DesignerRolePicker
+                designers={selectableDesigners}
+                formData={formData}
+                setFormData={setFormData}
+                roles={DESIGNER_ROLES.filter((r) => r.key === "concept_designer_1")}
               />
             </div>
           ) : (
@@ -334,7 +514,8 @@ export default function MetadataForm({
                           setFormData((prev) => ({
                             ...prev,
                             initiation_type: t,
-                            initiation_trigger: prev.initiation_type === t ? prev.initiation_trigger : "",
+                            initiation_trigger:
+                              prev.initiation_type === t ? prev.initiation_trigger : "",
                           }))
                         }
                         className={`px-2 py-0.5 rounded text-[10px] font-bold transition ${
@@ -356,37 +537,122 @@ export default function MetadataForm({
                 </div>
               </div>
 
-              <div className="grid grid-cols-1 gap-2 pt-1 border-t border-slate-100">
-                <SearchableSelect
-                  label="Creative Designer"
-                  options={dropdowns.designers || []}
-                  value={formData.creative_designer || ""}
-                  onChange={(val) => setField("creative_designer", val)}
-                  placeholder="Search creative designer..."
+              <div className="pt-1 border-t border-slate-100">
+                <label className="block text-[10px] font-bold text-slate-700 mb-1">
+                  Designers (Click a role, then click a code)
+                </label>
+                <DesignerRolePicker
+                  designers={selectableDesigners}
+                  formData={formData}
+                  setFormData={setFormData}
                 />
-
-                <div className="grid grid-cols-2 gap-2">
-                  <SearchableSelect
-                    label="Concept Designer 1"
-                    options={dropdowns.designers || []}
-                    value={formData.concept_designer_1 || ""}
-                    onChange={(val) => setField("concept_designer_1", val)}
-                    placeholder="Select designer..."
-                  />
-                  <SearchableSelect
-                    label="Concept Designer 2 (Opt)"
-                    options={dropdowns.designers || []}
-                    value={formData.concept_designer_2 || ""}
-                    onChange={(val) => setField("concept_designer_2", val)}
-                    placeholder="Select designer..."
-                  />
-                </div>
               </div>
             </>
           )}
         </div>
 
-        {/* 2. Hierarchical Classifications */}
+        {/* Commercial Scope & Collection Context (Below Section 1 in New Sketch / Edit Mode) */}
+        {!isBacklog && (
+          <>
+            {/* Commercial Scope */}
+            <div className="rounded-xl border border-slate-200 bg-white p-3 shadow-xs space-y-2">
+              <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400 block border-b pb-1">
+                4. Commercial Scope
+              </span>
+
+              <div className="grid grid-cols-2 gap-2">
+                <div>
+                  <SearchableSelect
+                    label="Customer Number"
+                    options={dropdowns.customer_numbers || []}
+                    value={formData.customer_number || ""}
+                    onChange={(val) => setField("customer_number", val)}
+                    placeholder="Search customer #..."
+                  />
+                  {selectedCustomerObj && (
+                    <div className="mt-1 flex flex-wrap gap-1.5 text-[10px]">
+                      <span className="px-1.5 py-0.5 rounded bg-slate-100 border border-slate-200 text-slate-700">
+                        <strong>Name:</strong> {selectedCustomerObj.customer_name || "—"}
+                      </span>
+                      <span className="px-1.5 py-0.5 rounded bg-slate-100 border border-slate-200 text-slate-700">
+                        <strong>Group:</strong> {selectedCustomerObj.customer_group || "—"}
+                      </span>
+                    </div>
+                  )}
+                </div>
+
+                <ChipGroup
+                  label="Market"
+                  options={dropdowns.markets}
+                  selected={formData.market}
+                  onSelect={(m) => toggleSingle("market", m)}
+                  size="xs"
+                />
+              </div>
+
+              {isEditMode && (
+                <div className="pt-1 border-t border-slate-100">
+                  <button
+                    type="button"
+                    onClick={() => setField("is_exclusive", !formData.is_exclusive)}
+                    className={`w-full flex items-center justify-between px-2.5 py-1.5 rounded-lg border text-[10px] font-bold transition ${
+                      formData.is_exclusive
+                        ? "bg-rose-50 border-rose-300 text-rose-600"
+                        : "bg-slate-50 border-slate-200 text-slate-600 hover:bg-slate-100"
+                    }`}
+                  >
+                    <span>
+                      {formData.is_exclusive
+                        ? `🔒 Exclusive (${formData.customer_number || "Locked"})`
+                        : "🔓 Open Catalog"}
+                    </span>
+                    <span className="text-[8px]">
+                      {formData.is_exclusive ? "ON" : "OFF"}
+                    </span>
+                  </button>
+                </div>
+              )}
+            </div>
+
+            {/* Collection Context & Team Notes */}
+            <div className="rounded-xl border border-slate-200 bg-white p-3 shadow-xs space-y-2">
+              <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400 block border-b pb-1">
+                5. Collection Context & Team Notes
+              </span>
+
+              <div>
+                <label className="block text-[10px] font-bold text-slate-700 mb-0.5">
+                  Collection / Capsule Theme
+                </label>
+                <input
+                  type="text"
+                  value={formData.collection}
+                  onChange={(e) => setField("collection", e.target.value)}
+                  placeholder="e.g. Bridal Festive 2026, Summer Minimalist"
+                  className="w-full rounded border border-slate-300 px-2 py-1 text-xs outline-none focus:border-blue-600"
+                />
+              </div>
+
+              <div>
+                <label className="block text-[10px] font-bold text-slate-700 mb-0.5">
+                  Remarks / Internal Jargon & Creative Notes
+                </label>
+                <textarea
+                  rows={2}
+                  value={formData.remarks}
+                  onChange={(e) => setField("remarks", e.target.value)}
+                  placeholder="e.g. Hollowed shank to hit price point, bezel set center stone..."
+                  className="w-full rounded border border-slate-300 px-2 py-1 text-xs outline-none focus:border-blue-600 resize-none"
+                />
+              </div>
+            </div>
+          </>
+        )}
+      </div>
+
+      {/* ════════════ COLUMN 2 (RIGHT) ════════════ */}
+      <div className="space-y-3">
+        {/* 2. Hierarchical Classifications (Above Section 3 in both Backlog & New Sketch) */}
         <div className="rounded-xl border border-slate-200 bg-white p-3 shadow-xs space-y-2">
           <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400 block border-b pb-1">
             2. Hierarchical Classifications
@@ -438,10 +704,7 @@ export default function MetadataForm({
             />
           </div>
         </div>
-      </div>
 
-      {/* ════════════ COLUMN 2 (RIGHT) ════════════ */}
-      <div className="space-y-3">
         {/* 3. Metal, Diamond, Gemstones & Setting Type */}
         <div className="rounded-xl border border-slate-200 bg-white p-3 shadow-xs space-y-2">
           <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400 block border-b pb-1">
@@ -538,202 +801,53 @@ export default function MetadataForm({
           </div>
         </div>
 
-        {/* Sections 4–7 (Daily Mode & Edit Mode) */}
+        {/* Production File Attachment Flags (New Sketch & Edit Mode) */}
         {!isBacklog && (
-          <>
-            {/* 4. Designer Total Weight Lineage */}
-            <div className="rounded-xl border border-slate-200 bg-white p-3 shadow-xs space-y-2">
-              <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400 block border-b pb-1">
-                4. Designer Total Weight Lineage
-              </span>
+          <div className="rounded-xl border border-slate-200 bg-white p-3 shadow-xs">
+            <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400 block mb-2">
+              6. Production File Attachments
+            </span>
 
-              <div className="grid grid-cols-2 gap-2">
-                <div className="p-2 bg-slate-50 rounded-lg border border-slate-200 space-y-1.5">
-                  <SearchableSelect
-                    label="Total Wt Designer 1"
-                    options={dropdowns.designers || []}
-                    value={formData.total_weight_designer_1 || ""}
-                    onChange={(val) => setField("total_weight_designer_1", val)}
-                    placeholder="Select designer..."
-                  />
-                  <div>
-                    <label className="block text-[9px] font-bold text-slate-600 mb-0.5">
-                      Total Weight (g)
-                    </label>
-                    <input
-                      type="number"
-                      step="0.01"
-                      value={formData.total_weight_1}
-                      onChange={(e) => setField("total_weight_1", e.target.value)}
-                      placeholder="0.00 g"
-                      className="w-full rounded border border-slate-300 px-2 py-1 text-xs bg-white outline-none focus:border-blue-600"
-                    />
-                  </div>
-                </div>
-
-                <div className="p-2 bg-slate-50 rounded-lg border border-slate-200 space-y-1.5">
-                  <SearchableSelect
-                    label="Total Wt Designer 2 (Opt)"
-                    options={dropdowns.designers || []}
-                    value={formData.total_weight_designer_2 || ""}
-                    onChange={(val) => setField("total_weight_designer_2", val)}
-                    placeholder="Select designer..."
-                  />
-                  <div>
-                    <label className="block text-[9px] font-bold text-slate-600 mb-0.5">
-                      Total Weight (g)
-                    </label>
-                    <input
-                      type="number"
-                      step="0.01"
-                      value={formData.total_weight_2}
-                      onChange={(e) => setField("total_weight_2", e.target.value)}
-                      placeholder="0.00 g"
-                      className="w-full rounded border border-slate-300 px-2 py-1 text-xs bg-white outline-none focus:border-blue-600"
-                    />
-                  </div>
-                </div>
-              </div>
-            </div>
-
-            {/* 5. Commercial Scope */}
-            <div className="rounded-xl border border-slate-200 bg-white p-3 shadow-xs space-y-2">
-              <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400 block border-b pb-1">
-                5. Commercial Scope
-              </span>
-
-              <div className="grid grid-cols-2 gap-2">
-                <div>
-                  <label className="block text-[10px] font-bold text-slate-700 mb-1">
-                    Customer Number
-                  </label>
-                  <select
-                    value={formData.customer_number || ""}
-                    onChange={(e) => setField("customer_number", e.target.value)}
-                    className="w-full rounded border border-slate-300 px-2 py-1 text-xs bg-white outline-none focus:border-blue-600"
-                  >
-                    <option value="">-- None --</option>
-                    {(dropdowns.customer_numbers || []).map((cn) => (
-                      <option key={cn} value={cn}>
-                        {cn}
-                      </option>
-                    ))}
-                  </select>
-                </div>
-
-                <ChipGroup
-                  label="Market"
-                  options={dropdowns.markets}
-                  selected={formData.market}
-                  onSelect={(m) => toggleSingle("market", m)}
-                  size="xs"
-                />
-              </div>
-
-              {isEditMode && (
-                <div className="pt-1 border-t border-slate-100">
+            <div className="grid grid-cols-5 gap-1.5">
+              {ASSET_SLOTS.map((slot) => {
+                const isUploaded = !!formData.assets?.[slot.key];
+                return (
                   <button
+                    key={slot.key}
                     type="button"
-                    onClick={() => setField("is_exclusive", !formData.is_exclusive)}
-                    className={`w-full flex items-center justify-between px-2.5 py-1.5 rounded-lg border text-[10px] font-bold transition ${
-                      formData.is_exclusive
-                        ? "bg-rose-50 border-rose-300 text-rose-600"
-                        : "bg-slate-50 border-slate-200 text-slate-600 hover:bg-slate-100"
+                    onClick={() =>
+                      setFormData((prev) => ({
+                        ...prev,
+                        assets: {
+                          ...(prev.assets || {}),
+                          [slot.key]: !isUploaded,
+                        },
+                      }))
+                    }
+                    className={`p-1.5 rounded-lg border text-center transition flex flex-col items-center justify-center gap-0.5 ${
+                      isUploaded
+                        ? "bg-emerald-50 border-emerald-300 text-emerald-800 shadow-xs"
+                        : "bg-slate-50 border-slate-200 text-slate-600 hover:border-rose-300 hover:bg-rose-50/40"
                     }`}
                   >
-                    <span>
-                      {formData.is_exclusive
-                        ? `🔒 Exclusive (${formData.customer_number || "Locked"})`
-                        : "🔓 Open Catalog"}
+                    <span className="text-sm">{slot.icon}</span>
+                    <span className="text-[9px] font-bold truncate block w-full">
+                      {slot.label}
                     </span>
-                    <span className="text-[8px]">
-                      {formData.is_exclusive ? "ON" : "OFF"}
-                    </span>
-                  </button>
-                </div>
-              )}
-            </div>
-
-            {/* 6. Collection Context & Team Notes */}
-            <div className="rounded-xl border border-slate-200 bg-white p-3 shadow-xs space-y-2">
-              <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400 block border-b pb-1">
-                6. Collection Context & Team Notes
-              </span>
-
-              <div>
-                <label className="block text-[10px] font-bold text-slate-700 mb-0.5">
-                  Collection / Capsule Theme
-                </label>
-                <input
-                  type="text"
-                  value={formData.collection}
-                  onChange={(e) => setField("collection", e.target.value)}
-                  placeholder="e.g. Bridal Festive 2026, Summer Minimalist"
-                  className="w-full rounded border border-slate-300 px-2 py-1 text-xs outline-none focus:border-blue-600"
-                />
-              </div>
-
-              <div>
-                <label className="block text-[10px] font-bold text-slate-700 mb-0.5">
-                  Remarks / Internal Jargon & Creative Notes
-                </label>
-                <textarea
-                  rows={2}
-                  value={formData.remarks}
-                  onChange={(e) => setField("remarks", e.target.value)}
-                  placeholder="e.g. Hollowed shank to hit price point, bezel set center stone..."
-                  className="w-full rounded border border-slate-300 px-2 py-1 text-xs outline-none focus:border-blue-600 resize-none"
-                />
-              </div>
-            </div>
-
-            {/* 7. Production File Attachment Flags */}
-            <div className="rounded-xl border border-slate-200 bg-white p-3 shadow-xs">
-              <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400 block mb-2">
-                7. Production File Attachments
-              </span>
-
-              <div className="grid grid-cols-5 gap-1.5">
-                {ASSET_SLOTS.map((slot) => {
-                  const isUploaded = !!formData.assets?.[slot.key];
-                  return (
-                    <button
-                      key={slot.key}
-                      type="button"
-                      onClick={() =>
-                        setFormData((prev) => ({
-                          ...prev,
-                          assets: {
-                            ...(prev.assets || {}),
-                            [slot.key]: !isUploaded,
-                          },
-                        }))
-                      }
-                      className={`p-1.5 rounded-lg border text-center transition flex flex-col items-center justify-center gap-0.5 ${
+                    <span
+                      className={`text-[8px] font-bold px-1 rounded-full ${
                         isUploaded
-                          ? "bg-emerald-50 border-emerald-300 text-emerald-800 shadow-xs"
-                          : "bg-slate-50 border-slate-200 text-slate-600 hover:border-rose-300 hover:bg-rose-50/40"
+                          ? "bg-emerald-200 text-emerald-900"
+                          : "text-slate-400"
                       }`}
                     >
-                      <span className="text-sm">{slot.icon}</span>
-                      <span className="text-[9px] font-bold truncate block w-full">
-                        {slot.label}
-                      </span>
-                      <span
-                        className={`text-[8px] font-bold px-1 rounded-full ${
-                          isUploaded
-                            ? "bg-emerald-200 text-emerald-900"
-                            : "text-slate-400"
-                        }`}
-                      >
-                        {isUploaded ? "✓ Attached" : "+ Add"}
-                      </span>
-                    </button>
-                  );
-                })}
-              </div>
+                      {isUploaded ? "✓ Attached" : "+ Add"}
+                    </span>
+                  </button>
+                );
+              })}
             </div>
-          </>
+          </div>
         )}
       </div>
     </div>

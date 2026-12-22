@@ -22,6 +22,8 @@ function getEmptyFilters() {
     grades: [],
     initiation_triggers: [],
     customer_numbers: [],
+    customer_names: [],
+    customer_groups: [],
     markets: [],
     concept_designers: [],
     total_weight_designers: [],
@@ -287,9 +289,7 @@ export default function TextualSearch({ userRole = "" }) {
       cuts: prod.cuts || [],
       colour_stones: prod.colour_stones || [],
       total_weight_designer_1: prod.total_weight_designer_1 || "",
-      total_weight_1: prod.total_weight_1 != null ? String(prod.total_weight_1) : "",
       total_weight_designer_2: prod.total_weight_designer_2 || "",
-      total_weight_2: prod.total_weight_2 != null ? String(prod.total_weight_2) : "",
       customer_number: prod.customer_number || "",
       market: prod.market || "",
       is_exclusive: prod.is_exclusive ?? false,
@@ -315,8 +315,6 @@ export default function TextualSearch({ userRole = "" }) {
         sketch_date: editForm.sketch_date || null,
         metal_weight: toNumberOrNull(editForm.metal_weight),
         diamond_weight: toNumberOrNull(editForm.diamond_weight),
-        total_weight_1: toNumberOrNull(editForm.total_weight_1),
-        total_weight_2: toNumberOrNull(editForm.total_weight_2),
       });
 
       setSaveSuccess(true);
@@ -456,6 +454,23 @@ export default function TextualSearch({ userRole = "" }) {
           onChange={(v) => setFilter("customer_numbers", v)}
           placeholder="All Customers"
         />
+
+        <MultiSelectDropdown
+          label="Customer Name"
+          options={dropdowns.customer_names || []}
+          selected={draftFilters.customer_names}
+          onChange={(v) => setFilter("customer_names", v)}
+          placeholder="All Customer Names"
+        />
+        <MultiSelectDropdown
+          label="Customer Group"
+          options={dropdowns.customer_groups || []}
+          selected={draftFilters.customer_groups}
+          onChange={(v) => setFilter("customer_groups", v)}
+          placeholder="All Customer Groups"
+        />
+
+
         <MultiSelectDropdown
           label="Market"
           options={dropdowns.markets}
@@ -575,7 +590,7 @@ export default function TextualSearch({ userRole = "" }) {
       </div>
 
       {/* ════════════ RIGHT MAIN AREA: HEADER, AI PANEL & GRID ════════════ */}
-      <div className="flex-1 flex flex-col overflow-hidden">
+      <div className="flex-1 flex flex-col ">
         {/* Top Bar */}
         <div className="bg-white border-b border-slate-200 px-6 py-4 flex flex-wrap items-center justify-between gap-3">
           <div>
@@ -717,7 +732,7 @@ export default function TextualSearch({ userRole = "" }) {
         )}
 
         {/* Product Grid */}
-        <div className="flex-1 overflow-y-auto p-6">
+        <div className="flex-1  p-6">
           {loading || aiLoading ? (
             <div className="flex items-center justify-center h-64 text-slate-400 text-xs">
               Loading jewelry catalog...

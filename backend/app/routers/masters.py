@@ -21,17 +21,22 @@ ENTITY_MAP = {
     "shapes": models.Shape,
     "cuts": models.Cut,
     "colour_stones": models.ColourStone,
-    "customer_numbers": models.CustomerNumber,
+    "customers": models.Customer,
     "markets": models.Market,
     "setting_types": models.SettingType,
 }
 
 
 class MasterItemForm(BaseModel):
-    name: str
+    name: Optional[str] = None
     short_code: Optional[str] = None
     main_category_id: Optional[int] = None
     category_id: Optional[int] = None
+    is_active: Optional[bool] = None
+    # Customer fields
+    customer_number: Optional[str] = None
+    customer_name: Optional[str] = None
+    customer_group: Optional[str] = None
 
 
 def get_model(entity: str):
@@ -45,6 +50,18 @@ def get_model(entity: str):
 def list_items(entity: str, db: Session = Depends(get_db)):
     model = get_model(entity)
     rows = db.query(model).order_by(model.id.asc()).all()
+
+    if entity == "customers":
+        return [
+            {
+                "id": r.id,
+                "customer_number": r.customer_number,
+                "customer_name": r.customer_name or "",
+                "customer_group": r.customer_group or "",
+            }
+            for r in rows
+        ]
+
     result = []
     for r in rows:
         item = {"id": r.id, "name": r.name}
@@ -54,6 +71,8 @@ def list_items(entity: str, db: Session = Depends(get_db)):
             item["main_category_id"] = r.main_category_id
         if hasattr(r, "category_id"):
             item["category_id"] = r.category_id
+        if hasattr(r, "is_active"):
+            item["is_active"] = bool(r.is_active)
         result.append(item)
     return result
 
@@ -61,7 +80,30 @@ def list_items(entity: str, db: Session = Depends(get_db)):
 @router.post("/{entity}")
 def create_item(entity: str, data: MasterItemForm, db: Session = Depends(get_db)):
     model = get_model(entity)
-    clean_name = data.name.strip()
+
+    if entity == "customers":
+        cust_num = (data.customer_number or "").strip()
+        if not cust_num:
+            raise HTTPException(status_code=400, detail="Customer Number cannot be empty.")
+        exists = db.query(model).filter(model.customer_number == cust_num).first()
+        if exists:
+            raise HTTPException(status_code=400, detail=f"Customer Number '{cust_num}' already exists.")
+        obj = model(
+            customer_number=cust_num,
+            customer_name=(data.customer_name or "").strip() or None,
+            customer_group=(data.customer_group or "").strip() or None,
+        )
+        db.add(obj)
+        db.commit()
+        db.refresh(obj)
+        return {
+            "id": obj.id,
+            "customer_number": obj.customer_number,
+            "customer_name": obj.customer_name or "",
+            "customer_group": obj.customer_group or "",
+        }
+
+    clean_name = (data.name or "").strip()
     if not clean_name:
         raise HTTPException(status_code=400, detail="Name cannot be empty.")
 
@@ -72,6 +114,8 @@ def create_item(entity: str, data: MasterItemForm, db: Session = Depends(get_db)
         kwargs["main_category_id"] = data.main_category_id
     if hasattr(model, "category_id") and data.category_id:
         kwargs["category_id"] = data.category_id
+    if hasattr(model, "is_active"):
+        kwargs["is_active"] = True if data.is_active is None else bool(data.is_active)
 
     obj = model(**kwargs)
     db.add(obj)
@@ -87,7 +131,24 @@ def update_item(entity: str, item_id: int, data: MasterItemForm, db: Session = D
     if not obj:
         raise HTTPException(status_code=404, detail="Item not found.")
 
-    clean_name = data.name.strip()
+    if entity == "customers":
+        cust_num = (data.customer_number or "").strip()
+        if not cust_num:
+            raise HTTPException(status_code=400, detail="Customer Number cannot be empty.")
+        dup = (
+            db.query(model)
+            .filter(model.customer_number == cust_num, model.id != item_id)
+            .first()
+        )
+        if dup:
+            raise HTTPException(status_code=400, detail=f"Customer Number '{cust_num}' already exists.")
+        obj.customer_number = cust_num
+        obj.customer_name = (data.customer_name or "").strip() or None
+        obj.customer_group = (data.customer_group or "").strip() or None
+        db.commit()
+        return {"message": "Updated", "id": obj.id}
+
+    clean_name = (data.name or "").strip()
     if not clean_name:
         raise HTTPException(status_code=400, detail="Name cannot be empty.")
 
@@ -98,6 +159,8 @@ def update_item(entity: str, item_id: int, data: MasterItemForm, db: Session = D
         obj.main_category_id = data.main_category_id
     if hasattr(obj, "category_id") and data.category_id is not None:
         obj.category_id = data.category_id
+    if hasattr(obj, "is_active") and data.is_active is not None:
+        obj.is_active = bool(data.is_active)
 
     db.commit()
     return {"message": "Updated", "id": obj.id}

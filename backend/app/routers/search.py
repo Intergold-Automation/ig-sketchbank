@@ -26,6 +26,8 @@ class SearchFilters(BaseModel):
     grades: List[str] = []
     initiation_triggers: List[str] = []
     customer_numbers: List[str] = []
+    customer_names: List[str] = []
+    customer_groups: List[str] = []
     markets: List[str] = []
     concept_designers: List[str] = []
     total_weight_designers: List[str] = []
@@ -75,6 +77,8 @@ def search_products(filters: SearchFilters, db: Session = Depends(get_db)):
                 meta_model.collection.ilike(term),
                 meta_model.remarks.ilike(term),
                 meta_model.customer_number.ilike(term),
+                meta_model.customer_name.ilike(term),
+                meta_model.customer_group.ilike(term),
             )
         )
 
@@ -93,6 +97,10 @@ def search_products(filters: SearchFilters, db: Session = Depends(get_db)):
         query = query.filter(meta_model.initiation_trigger.in_(filters.initiation_triggers))
     if filters.customer_numbers:
         query = query.filter(meta_model.customer_number.in_(filters.customer_numbers))
+    if filters.customer_names:
+        query = query.filter(meta_model.customer_name.in_(filters.customer_names))
+    if filters.customer_groups:
+        query = query.filter(meta_model.customer_group.in_(filters.customer_groups))
     if filters.markets:
         query = query.filter(meta_model.market.in_(filters.markets))
     if filters.metal_types:
@@ -194,10 +202,10 @@ def search_products(filters: SearchFilters, db: Session = Depends(get_db)):
             "concept_designer_1": meta.concept_designer_1,
             "concept_designer_2": meta.concept_designer_2,
             "total_weight_designer_1": meta.total_weight_designer_1,
-            "total_weight_1": meta.total_weight_1,
             "total_weight_designer_2": meta.total_weight_designer_2,
-            "total_weight_2": meta.total_weight_2,
             "customer_number": meta.customer_number,
+            "customer_name": meta.customer_name,
+            "customer_group": meta.customer_group,
             "market": meta.market,
             "is_exclusive": meta.is_exclusive,
             "collection": meta.collection,

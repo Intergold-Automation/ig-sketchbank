@@ -126,6 +126,7 @@ class Designer(Base):
     __tablename__ = "designers"
     id = Column(Integer, primary_key=True, index=True)
     name = Column(String, unique=True)
+    is_active = Column(Boolean, default=True, nullable=False)
 
 
 class ColourStone(Base):
@@ -133,11 +134,12 @@ class ColourStone(Base):
     id = Column(Integer, primary_key=True, index=True)
     name = Column(String, unique=True)
 
-
-class CustomerNumber(Base):
-    __tablename__ = "customer_numbers"
+class Customer(Base):
+    __tablename__ = "customers"
     id = Column(Integer, primary_key=True, index=True)
-    name = Column(String(100), unique=True, nullable=False)
+    customer_number = Column(String(100), unique=True, nullable=False, index=True)
+    customer_name = Column(String(200), nullable=True)
+    customer_group = Column(String(200), nullable=True)
     
 class SettingType(Base):
     __tablename__ = "setting_types"
@@ -186,12 +188,12 @@ class ProductMetadata(Base):
 
     # 4. Designer Total Weight Lineage
     total_weight_designer_1 = Column(String(100), nullable=True)
-    total_weight_1 = Column(Float, nullable=True)
     total_weight_designer_2 = Column(String(100), nullable=True)
-    total_weight_2 = Column(Float, nullable=True)
 
     # 5. Commercial Scope & Exclusivity
-    customer_number = Column(String(100), nullable=True)
+    customer_number = Column(String(100), nullable=True, index=True)
+    customer_name = Column(String(200), nullable=True)
+    customer_group = Column(String(200), nullable=True)
     market = Column(String(50), nullable=True)
     is_exclusive = Column(Boolean, default=False)
     is_backlog = Column(Boolean, default=False)

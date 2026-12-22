@@ -4,9 +4,9 @@ from app.database import models
 from app.routers.auth import hash_password
 
 INITIAL_USERS = [
-    ("admin", "admin123", "admin"),
-    ("designer1", "pass123", "designer"),
-    ("merchandiser1", "pass123", "merchandiser"),
+    ("admin", "pass123", "admin"),
+    ("design", "pass123", "designer"),
+    ("merchandiser", "pass123", "merchandiser"),
 ]
 
 CASCADE_DATA = {
@@ -64,9 +64,187 @@ SHAPES = ["Round", "Pear", "Princess", "Baguette", "Oval", "Marquise"]
 CUTS = ["Full - Brilliant", "Single", "Modified"]
 COLOUR_STONES = ["Ruby", "Sapphire", "Emerald", "amethyst", "citrine", "quartz"]
 MARKETS = ["AU", "UK", "EU", "FR", "USO", "USM", "ROW"]
-CUSTOMER_NUMBERS = ["10000", "10100", "10200", "10300", "10400"]
-DESIGNERS = ["Anurag", "Sandip", "Raju", "Snehal", "Imanur", "Asmita", "Farooq", "Jijai", "Khushbu", "Poonam", "Harshita", "Prachi", "Mangesh"]
 SETTING_TYPES = ["Prong", "Bezel", "Pave", "Channel", "Tension", "Halo", "Flush", "Invisible"]
+
+# (short_code) - all seeded as is_active=True
+DESIGNERS = [
+    "NA",
+    "AB1",
+    "AD1",
+    "AP",
+    "AP1",
+    "AS3",
+    "AM1",
+    "BP1",
+    "C1",
+    "DA1",
+    "DS1",
+    "EA1",
+    "FM1",
+    "HD1",
+    "HP1",
+    "HP2",
+    "IA1",
+    "IJ1",
+    "JK1",
+    "JP1",
+    "JP2",
+    "KD1",
+    "MA2",
+    "MG1",
+    "MK1",
+    "MP1",
+    "MP3",
+    "NJ1",
+    "NS1",
+    "NV1",
+    "OS",
+    "PA1",
+    "PK1",
+    "PN1",
+    "PP2",
+    "PR1",
+    "PS2",
+    "PT1",
+    "PV1",
+    "PW1",
+    "RA1",
+    "RAS1",
+    "RG1",
+    "RS2",
+    "SG2",
+    "SK",
+    "SM2",
+    "SN1",
+    "SN2",
+    "SP3",
+    "SS2",
+    "SS3",
+    "SS5",
+    "SIJ1",
+    "SJ1",
+    "SR2",
+    "SW1",
+    "TD1",
+    "TM2",
+    "TN1",
+    "US1",
+    "YP1",
+    "YV1",
+    "Graphics",
+    "Insta Support Team",
+    "Excel Support Team",
+]
+
+# (customer_number, customer_name, customer_group)
+CUSTOMERS = [
+    ("10339", "CHRIST Division COOP", "ANRO"),
+    ("910339", "CHRIST Division COOP.", "ANRO"),
+    ("10281", "CHRIST UHREN+SCHMUCK DIVISION OF COOP", "ANRO"),
+    ("910281", "CHRIST UHREN+SCHMUCK DIVISION OF COOP.", "ANRO"),
+    ("10166", "DOROTHEUM GMBH & CO KG", "ANRO"),
+    ("910166", "DOROTHEUM GMBH & CO KG.", "ANRO"),
+    ("900039", "Ehninger und Schwarz by Dorotheum GmbH", "ANRO"),
+    ("10305", "Gold Spain", "ANRO"),
+    ("10158", "INTERGOLD EUROPE NV", "ANRO"),
+    ("910158", "INTERGOLD EUROPE NV.", "ANRO"),
+    ("10168", "KLECKOW GMBH", "ANRO"),
+    ("101730", "MAX FROHLICH GMBH.", "ANRO"),
+    ("10209", "RONALD SCHWARZER GMBH.", "ANRO"),
+    ("101720", "S. PAUKNER GMBH.", "ANRO"),
+    ("10246", "SNW HONG KONG LTD", "ANRO"),
+    ("102060", "STARLIT S.R.O.", "ANRO"),
+    ("9102060", "STARLIT S.R.O..", "ANRO"),
+    ("91020600", "STARLIT S.R.O...", "ANRO"),
+    ("10095", "APART", "APART"),
+    ("10219", "R2 CENTER SP. Z.O.O.", "APART"),
+    ("610219", "R2 CENTER SP.Z.O.O", "APART"),
+    ("10201", "ASHI DIAMONDS L L C.", "ASHI"),
+    ("10293", "DIAMANTA GROUP", "DIAMANTA"),
+    ("10253", "SCOPTIC PTY LTD (DURAFLEX GROUP AUSTRALIA)", "DURAFLEX"),
+    ("610253", "SCOPTIC PTY LTD. (DURAFLEX GROUP AUSTRALIA)", "DURAFLEX"),
+    ("10264", "A.N.G GROUP", "FRASER HART-UK"),
+    ("310264", "A.N.G GROUP..", "FRASER HART-UK"),
+    ("10214", "FRASER HART LIMITED", "FRASER HART-UK"),
+    ("310214", "FRASER HART LIMITED...", "FRASER HART-UK"),
+    ("10010", "INTERGOLD EUROPE", "IGEU"),
+    ("610010", "INTERGOLD EUROPE.", "IGEU"),
+    ("10027", "SIPLEC", "IGEU"),
+    ("10298", "R K KALATI COMPANY LLC", "KALATI"),
+    ("10244", "KLENOTY AURUM S.R.O", "KLENOTY"),
+    ("610244", "KLENOTY AURUM S.R.O.", "KLENOTY"),
+    ("10324", "Leslie Donn ltd", "Leslie Donn ltd"),
+    ("910324", "Leslie Donn ltd.", "Leslie Donn ltd"),
+    ("910242", "LUMOS SCINTILLATION  INC.", "LUMOS RB INC"),
+    ("910020", "LUMOS SCINTILLATION INC- 910020", "LUMOS RB INC"),
+    ("910200", "LUMOS SCINTILLATION INC..", "LUMOS RB INC"),
+    ("910042", "LUMOS SCINTILLATION INC....", "LUMOS RB INC"),
+    ("910294", "LIYA TRADING FZCO.", "LIYA"),
+    ("910252", "LUXURY BRAND HOLDINGS INC", "LUXURY BRAND HOLDINGS INC"),
+    ("10252", "LUXURY BRAND HOLDINGS, INC", "LUXURY BRAND HOLDINGS INC"),
+    ("10284", "MICHAEL HILL JEWELLER (CANADA) LTD", "MHJ"),
+    ("810284", "MICHAEL HILL JEWELLER (CANADA) LTD.", "MHJ"),
+    ("910284", "MICHAEL HILL JEWELLER (CANADA) LTD..", "MHJ"),
+    ("10141", "MICHAEL HILL MANUFACTURING PTY LTD", "MHJ"),
+    ("10328", "Michael Hill Wholesale NZ Limited", "MHJ"),
+    ("810328", "Michael Hill Wholesale NZ Limited.", "MHJ"),
+    ("910328", "Michael Hill Wholesale NZ Limited..", "MHJ"),
+    ("810014", "MICHAEL HILL WHOLESALE PTY  LTD", "MHJ"),
+    ("910014", "MICHAEL HILL WHOLESALE PTY  LTD.", "MHJ"),
+    ("10014", "MICHAEL HILL WHOLESALE PTY LTD", "MHJ"),
+    ("610014", "MICHAEL HILL WHOLESALE PTY  LTD", "MHJ"),
+    ("10126", "MAX COLOR LLC", "MAX COLOR LLC"),
+    ("10259", "NEVILLE JEWELLERS", "NEVILLE"),
+    ("910259", "NEVILLE JEWELLERS.", "NEVILLE"),
+    ("10165", "PARAMOUNT GEMS", "PARAMOUNT"),
+    ("910165", "PARAMOUNT GEMS.", "PARAMOUNT"),
+    ("10076", "PROUDS JEWELLERS PTY LTD", "PROUDS"),
+    ("610076", "PROUDS JEWELLERS PTY LTD.", "PROUDS"),
+    ("10270", "QVC UNITED KINGDOM", "QVC"),
+    ("910270", "QVC United Kingdom..", "QVC"),
+    ("10019", "ROSY BLUE INC  - RBSH", "RBJ"),
+    ("10020", "ROSY BLUE JEWELRY INC", "RBJ"),
+    ("10042", "ROSY BLUE JEWELRY INC.", "RBJ"),
+    ("10021", "ROSY BLUE INC...", "RBJ"),
+    ("910099", "ZALES CANADA", "RBJ"),
+    ("10100", "ZALES CANADA ((CODE 210).", "RBJ"),
+    ("10099", "ZALES CANADA ((CODE 210)", "RBJ"),
+    ("10295", "Transworld Enterprises Pty Ltd", "SHIELS"),
+    ("610295", "Transworld Enterprises Pty Ltd .", "SHIELS"),
+    ("10273", "H.  SAMUEL.", "SIGNET UK"),
+    ("10043", "H. SAMUEL", "SIGNET UK"),
+    ("10272", "H. SAMUEL.", "SIGNET UK"),
+    ("10181", "H.SAMUEL", "SIGNET UK"),
+    ("910181", "H.SAMUEL.", "SIGNET UK"),
+    ("10041", "SIGNET TRADING LTD", "SIGNET UK"),
+    ("10180", "SIGNET TRADING LTD.", "SIGNET UK"),
+    ("910180", "SIGNET TRADING LTD...", "SIGNET UK"),
+    ("10350", "SIGNET  TRADING  LTD.", "SIGNET UK"),
+    ("10351", "SIGNET  TRADING  LTD..", "SIGNET UK"),
+    ("910106", "LUMOS SCINTILLATION INC.", "STERLING"),
+    ("10343", "Peoples Canada", "STERLING"),
+    ("10106", "ROSY BLUE INC.", "STERLING"),
+    ("10032", "TFG APPAREL SUPPLY CO (PTY) LTD.", "TFG"),
+    ("610032", "Tfg Apparel Supply Co PTY Ltd.", "TFG"),
+    ("10310", "THOM GROUP HO/MO/TRESOR COM", "THOM GROUP"),
+    ("910310", "THOM GROUP HO/MO/TRESOR COM.", "THOM GROUP"),
+    ("10312", "STROILI ORO SPA..", "THOM GROUP"),
+    ("910312", "STROILI ORO SPA...", "THOM GROUP"),
+    ("910321", "ORO VIVO.", "THOM GROUP"),
+    ("10321", "OROVIVO.", "THOM GROUP"),
+    ("900063", "Timepieces International Inc.", "TIMEPIECE"),
+    ("10271", "OSUUSKUNTA TIMANTTISET", "TIMANTTISET"),
+    ("910271", "OSUUSKUNTA TIMANTTISET.", "TIMANTTISET"),
+    ("910303", "UNITY DISTRIBUTORS PTY LTD.", "UNITY"),
+    ("10303", "UNITY DISTRIBUTORS PTY LTD", "UNITY"),
+    ("10283", "WALLACE BISHOP PTY LTD", "WALLACE BISHOP"),
+    ("910283", "WALLACE BISHOP PTY LTD.", "WALLACE BISHOP"),
+    ("10256", "WALMART STORES INC", "WALMART"),
+    ("910256", "WALMART STORES INC.", "WALMART"),
+    ("10063", "THE SHEFFIELD ASSAY OFFICE", "WARREN JAMES"),
+    ("610063", "THE SHEFFIELD ASSAY OFFICE LGD", "WARREN JAMES"),
+]
+
 
 def seed():
     db = SessionLocal()
@@ -83,7 +261,7 @@ def seed():
                     )
                 )
 
-        print("Seeding lookup tables...")
+        print("Seeding simple lookup tables...")
         simple_lookups = [
             (models.MetalType, METALS),
             (models.DiamondType, DIAMONDS),
@@ -91,14 +269,28 @@ def seed():
             (models.Cut, CUTS),
             (models.ColourStone, COLOUR_STONES),
             (models.Market, MARKETS),
-            (models.CustomerNumber, CUSTOMER_NUMBERS),
-            (models.Designer, DESIGNERS),
             (models.SettingType, SETTING_TYPES),
         ]
         for model_cls, values in simple_lookups:
             for val in values:
                 if not db.query(model_cls).filter_by(name=val).first():
                     db.add(model_cls(name=val))
+
+        print("Seeding designers...")
+        for code in DESIGNERS:
+            if not db.query(models.Designer).filter_by(name=code).first():
+                db.add(models.Designer(name=code, is_active=True))
+
+        print("Seeding customers...")
+        for cust_num, cust_name, cust_group in CUSTOMERS:
+            if not db.query(models.Customer).filter_by(customer_number=cust_num).first():
+                db.add(
+                    models.Customer(
+                        customer_number=cust_num,
+                        customer_name=cust_name or None,
+                        customer_group=cust_group or None,
+                    )
+                )
 
         print("Seeding cascade category hierarchy...")
         for main_cat_name, subcategories in CASCADE_DATA.items():
@@ -109,7 +301,11 @@ def seed():
                 db.flush()
 
             for cat_name, sub_info in subcategories.items():
-                cat = db.query(models.Category).filter_by(name=cat_name, main_category_id=mc.id).first()
+                cat = (
+                    db.query(models.Category)
+                    .filter_by(name=cat_name, main_category_id=mc.id)
+                    .first()
+                )
                 if not cat:
                     cat = models.Category(name=cat_name, main_category_id=mc.id)
                     db.add(cat)
@@ -124,7 +320,7 @@ def seed():
                         db.add(models.Subcategory2(name=s2, category_id=cat.id))
 
         db.commit()
-        print("✓ Database seeded with users and master dropdown options.")
+        print("✓ Database seeded with users, designers, customers, and master dropdown options.")
     finally:
         db.close()
 

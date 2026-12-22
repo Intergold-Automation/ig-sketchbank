@@ -52,9 +52,8 @@ class SketchForm(BaseModel):
     setting_type: Optional[str] = None
 
     total_weight_designer_1: Optional[str] = None
-    total_weight_1: Optional[float] = None
     total_weight_designer_2: Optional[str] = None
-    total_weight_2: Optional[float] = None
+
 
     customer_number: Optional[str] = None
     market: Optional[str] = None
@@ -66,6 +65,16 @@ class SketchForm(BaseModel):
 
 
 # --- 2. HELPERS ---
+def lookup_customer_details(db: Session, customer_number: Optional[str]):
+    """Looks up customer_name and customer_group from the Customer master table."""
+    clean_num = clean_optional_text(customer_number)
+    if not clean_num:
+        return None, None, None
+    cust = db.query(models.Customer).filter_by(customer_number=clean_num).first()
+    if not cust:
+        return clean_num, None, None
+    return cust.customer_number, cust.customer_name, cust.customer_group
+
 
 def format_diamond_wt(wt: Optional[float]) -> str:
     """Converts diamond weight (e.g. 0.50 -> '050', 1.25 -> '125')."""
@@ -184,6 +193,9 @@ def get_master_dropdowns(db: Session = Depends(get_db)):
             ]
             cascade_tree[mc.name][cat.name] = {"sub1": sub1, "sub2": sub2}
 
+    all_designers = db.query(models.Designer).order_by(models.Designer.name.asc()).all()
+    all_customers = db.query(models.Customer).order_by(models.Customer.customer_number.asc()).all()
+
     return {
         "cascade": cascade_tree,
         "main_categories": [mc.name for mc in main_cats],
@@ -195,10 +207,29 @@ def get_master_dropdowns(db: Session = Depends(get_db)):
         "cuts": [c.name for c in db.query(models.Cut).all()],
         "colour_stones": [cs.name for cs in db.query(models.ColourStone).all()],
         "markets": [mkt.name for mkt in db.query(models.Market).all()],
-        "designers": [des.name for des in db.query(models.Designer).all()],
-        "customer_numbers": [cn.name for cn in db.query(models.CustomerNumber).all()],
-        "setting_types": [st.name for st in db.query(models.SettingType).order_by(models.SettingType.name.asc()).all()],
-        
+        # All designers (used in Textual Search so Inactive designers remain searchable)
+        "designers": [des.name for des in all_designers],
+        # Detailed list (lets UI show Active/Inactive status)
+        "designer_details": [
+            {"name": des.name, "is_active": bool(des.is_active)} for des in all_designers
+        ],
+        # Only Active designers (used on the Ingestion page)
+        "active_designers": [des.name for des in all_designers if des.is_active],
+        # Full customer objects + convenience lists for Search
+        "customers": [
+            {
+                "customer_number": c.customer_number,
+                "customer_name": c.customer_name or "",
+                "customer_group": c.customer_group or "",
+            }
+            for c in all_customers
+        ],
+        "customer_numbers": [c.customer_number for c in all_customers],
+        "customer_names": sorted({c.customer_name for c in all_customers if c.customer_name}),
+        "customer_groups": sorted({c.customer_group for c in all_customers if c.customer_group}),
+        "setting_types": [
+            st.name for st in db.query(models.SettingType).order_by(models.SettingType.name.asc()).all()
+        ],
     }
 
 
@@ -276,7 +307,9 @@ def submit_metadata(
         raise HTTPException(status_code=400, detail=f"Sketch number '{final_sketch}' already exists.")
 
     final_style = clean_optional_text(data.style_number)
-
+    
+    cust_num, cust_name, cust_group = lookup_customer_details(db, data.customer_number)
+    
     entry = models.ProductMetadata(
         cropped_product_id=data.cropped_product_id,
         serial_number=saved_serial,
@@ -303,10 +336,10 @@ def submit_metadata(
         colour_stones=data.colour_stones,
         setting_type=data.setting_type,
         total_weight_designer_1=data.total_weight_designer_1,
-        total_weight_1=data.total_weight_1,
         total_weight_designer_2=data.total_weight_designer_2,
-        total_weight_2=data.total_weight_2,
-        customer_number=data.customer_number,
+        customer_number=cust_num,
+        customer_name=cust_name,
+        customer_group=cust_group,
         market=data.market,
         is_exclusive=data.is_exclusive,
         collection=data.collection,
@@ -393,10 +426,11 @@ def update_product_metadata(
     record.colour_stones = data.colour_stones
     record.setting_type = data.setting_type
     record.total_weight_designer_1 = data.total_weight_designer_1
-    record.total_weight_1 = data.total_weight_1
     record.total_weight_designer_2 = data.total_weight_designer_2
-    record.total_weight_2 = data.total_weight_2
-    record.customer_number = data.customer_number
+    cust_num, cust_name, cust_group = lookup_customer_details(db, data.customer_number)
+    record.customer_number = cust_num
+    record.customer_name = cust_name
+    record.customer_group = cust_group
     record.market = data.market
     record.is_exclusive = data.is_exclusive
     record.collection = data.collection
