@@ -146,7 +146,19 @@ class SettingType(Base):
     id = Column(Integer, primary_key=True, index=True)
     name = Column(String, unique=True, nullable=False)
     
+class ViewType(Base):
+    __tablename__ = "view_types"
+    id = Column(Integer, primary_key=True, index=True)
+    name = Column(String(100), unique=True, nullable=False)
+    short_code = Column(String(20), nullable=True)  # e.g., Front View -> fv, Top View -> tv
 
+
+class DesignBrief(Base):
+    __tablename__ = "design_briefs"
+    id = Column(Integer, primary_key=True, index=True)
+    name = Column(String(200), unique=True, nullable=False)
+    
+    
 
 # --- 4. PRODUCT METADATA ---
 
@@ -167,6 +179,9 @@ class ProductMetadata(Base):
     creative_designer = Column(String(100), nullable=True)
     concept_designer_1 = Column(String(100), nullable=True)
     concept_designer_2 = Column(String(100), nullable=True)
+    design_brief_name = Column(String(200), nullable=True)
+    reference_sketch_number = Column(String(100), nullable=True)
+    reference_style_number = Column(String(100), nullable=True)
 
     # 2. Hierarchical Classifications
     main_category = Column(String(100), nullable=False, default="Ring")
@@ -202,15 +217,47 @@ class ProductMetadata(Base):
     collection = Column(String(200), nullable=True)
     remarks = Column(Text, nullable=True)
 
-    # 7. Asset Flags & Future Photos (e.g. {"side_view": ["path1.png"], "cad": [...]})
-    assets = Column(JSON, default=dict)
-    additional_photos = Column(JSON, default=dict)
-
     created_at = Column(DateTime, default=utc_now)
     updated_at = Column(DateTime, default=utc_now, onupdate=utc_now)
 
     cropped_product = relationship("CroppedProduct", back_populates="product_metadata")
+    views = relationship(
+        "ProductView",
+        back_populates="product_metadata",
+        cascade="all, delete-orphan",
+    )
 
+
+# --- 4B. PRODUCT VIEWS (Multi-View, Reference & Versioning) ---
+
+class ProductView(Base):
+    __tablename__ = "product_views"
+
+    id = Column(Integer, primary_key=True, index=True)
+    product_metadata_id = Column(
+        Integer, ForeignKey("product_metadata.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    cropped_product_id = Column(Integer, ForeignKey("cropped_products.id"), nullable=True)
+
+    image_path = Column(String, nullable=False)
+    view_types = Column(JSON, default=list, nullable=False)  # e.g. ["Front View", "Top View"] or ["Reference"]
+    version = Column(Integer, default=1, nullable=False)
+    designer = Column(String(100), nullable=True, index=True)
+    view_date = Column(Date, default=date.today, nullable=False, index=True)
+    is_primary = Column(Boolean, default=False, nullable=False)
+
+    created_by_user_id = Column(Integer, ForeignKey("users.id"), nullable=True)
+    created_at = Column(DateTime, default=utc_now)
+
+    product_metadata = relationship("ProductMetadata", back_populates="views")
+    embedding = relationship(
+        "ProductEmbedding",
+        back_populates="product_view",
+        uselist=False,
+        cascade="all, delete-orphan",
+    )
+    
+    
 
 # --- 5. AUDIT LOGS ---
 
@@ -226,17 +273,18 @@ class AuditLog(Base):
     created_at = Column(DateTime, default=utc_now, index=True)
 
 
+
 # --- 6. AI IMAGE EMBEDDINGS ---
 
 class ProductEmbedding(Base):
     __tablename__ = "product_embeddings"
 
     id = Column(Integer, primary_key=True, index=True)
-    cropped_product_id = Column(
-        Integer, ForeignKey("cropped_products.id", ondelete="CASCADE"), unique=True
+    product_view_id = Column(
+        Integer, ForeignKey("product_views.id", ondelete="CASCADE"), unique=True, nullable=False
     )
     embedding_vector = Column(LargeBinary, nullable=False)
     model_version = Column(String(50), default="siglip2-so400m-patch14-384")
     created_at = Column(DateTime, default=utc_now)
 
-    cropped_product = relationship("CroppedProduct")
+    product_view = relationship("ProductView", back_populates="embedding")

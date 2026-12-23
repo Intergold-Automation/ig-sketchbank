@@ -21,15 +21,11 @@ load_dotenv()
 router = APIRouter(prefix="/api/ingestion", tags=["Upload & Cropping"])
 
 BASE_STORAGE = os.getenv("STORAGE_DIR", "storage")
-RAW_UPLOADS_DIR = os.path.join(BASE_STORAGE, "raw_uploads")
-TEMP_PAGES_DIR = os.path.join(BASE_STORAGE, "temp_pages")
 CROPPED_DIR = os.path.join(BASE_STORAGE, "cropped_products")
 POPPLER_BIN = os.path.abspath(
     os.path.join(os.path.dirname(__file__), "../../../poppler/Library/bin")
 )
 
-os.makedirs(RAW_UPLOADS_DIR, exist_ok=True)
-os.makedirs(TEMP_PAGES_DIR, exist_ok=True)
 os.makedirs(CROPPED_DIR, exist_ok=True)
 
 
@@ -63,15 +59,15 @@ class RotatePageRequest(BaseModel):
 # --- 2. HELPER ---
 
 def get_temp_page_path(file_id: int, page_number: int, db: Session, user: models.User) -> str:
-    """Checks ownership and builds the safe path to a temp page image."""
+    """Checks ownership and builds the safe path to a temp page image inside cropped_products."""
     upload = db.query(models.UploadedPDF).filter_by(id=file_id).first()
     if not upload:
         raise HTTPException(status_code=404, detail="Uploaded file not found.")
     if upload.uploaded_by_user_id not in (None, user.id):
         raise HTTPException(status_code=403, detail="You can only edit your own uploaded pages.")
 
-    file_name = f"{file_id}_page_{page_number}.png"
-    page_path = os.path.normpath(os.path.join(TEMP_PAGES_DIR, file_name))
+    file_name = f"_tmp_{file_id}_page_{page_number}.png"
+    page_path = os.path.normpath(os.path.join(CROPPED_DIR, file_name))
     if not os.path.exists(page_path):
         raise HTTPException(status_code=404, detail="Page image not found on server.")
     return page_path
@@ -99,8 +95,8 @@ async def upload_file(
                 detail=f"Unsupported file '{file.filename}'. Only PDF, PNG, JPG, and JPEG are allowed.",
             )
 
-        unique_name = f"{uuid.uuid4().hex[:8]}_{file.filename}"
-        saved_path = os.path.normpath(os.path.join(RAW_UPLOADS_DIR, unique_name))
+        unique_name = f"_tmp_raw_{uuid.uuid4().hex[:8]}_{file.filename}"
+        saved_path = os.path.normpath(os.path.join(CROPPED_DIR, unique_name))
         with open(saved_path, "wb") as buffer:
             shutil.copyfileobj(file.file, buffer)
 
@@ -123,11 +119,12 @@ async def upload_file(
                 poppler_path=POPPLER_BIN if os.path.exists(POPPLER_BIN) else None,
             )
         else:
-            pages = [Image.open(saved_path).convert("RGB")]
+            with Image.open(saved_path) as raw_img:
+                pages = [raw_img.convert("RGB")]
 
         for page_num, page_image in enumerate(pages, start=1):
-            temp_name = f"{upload_record.id}_page_{page_num}.png"
-            temp_path = os.path.normpath(os.path.join(TEMP_PAGES_DIR, temp_name))
+            temp_name = f"_tmp_{upload_record.id}_page_{page_num}.png"
+            temp_path = os.path.normpath(os.path.join(CROPPED_DIR, temp_name))
             page_image.save(temp_path, "PNG")
 
             detected_boxes = detect_sketches(page_image)
@@ -135,11 +132,17 @@ async def upload_file(
                 "file_id": upload_record.id,
                 "source_filename": file.filename,
                 "page_number": page_num,
-                "page_image_url": f"/storage/temp_pages/{temp_name}",
+                "page_image_url": f"/storage/cropped_products/{temp_name}",
                 "original_width": page_image.width,
                 "original_height": page_image.height,
                 "boxes": detected_boxes,
             })
+        # Clean up the temporary raw upload now that pages are saved
+        if os.path.exists(saved_path):
+            try:
+                os.remove(saved_path)
+            except OSError:
+                pass
 
     return {
         "file_id": first_file_id,
@@ -178,7 +181,6 @@ def confirm_crops(
     page_path = get_temp_page_path(data.file_id, data.page_number, db, current_user)
     full_page = Image.open(page_path).convert("RGB")
 
-    # Apply white eraser strokes if the user erased any marks
     if data.erase_points:
         draw = ImageDraw.Draw(full_page)
         for pt in data.erase_points:
@@ -209,6 +211,13 @@ def confirm_crops(
         })
 
     db.commit()
+    # Close image handle (important on Windows) and delete the temp page image
+    full_page.close()
+    if os.path.exists(page_path):
+        try:
+            os.remove(page_path)
+        except OSError:
+            pass
     return {
         "message": f"Successfully cropped {len(created_crops)} items.",
         "crops": created_crops,

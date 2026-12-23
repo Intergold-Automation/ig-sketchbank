@@ -5,6 +5,7 @@ import { api, getImageUrl } from "../../services/api";
 import ProductCard from "../common/ProductCard";
 import MetadataForm from "../common/MetadataForm";
 import MultiSelectDropdown from "../common/MultiSelectDropdown";
+import SearchableSelect from "../common/SearchableSelect";
 
 const GRADE_OPTIONS = ["Easy", "Medium", "Hard"];
 const TRIGGER_OPTIONS = ["Merchandiser", "BDM", "MD", "Cloning", "Brief"];
@@ -89,6 +90,12 @@ export default function TextualSearch({ userRole = "" }) {
   const [editForm, setEditForm] = useState(null);
   const [isSaving, setIsSaving] = useState(false);
   const [saveSuccess, setSaveSuccess] = useState(false);
+  const [productViews, setProductViews] = useState([]);
+  const [newViewTypes, setNewViewTypes] = useState(["Side View"]);
+  const [newViewDesigner, setNewViewDesigner] = useState("");
+  const [newViewDate, setNewViewDate] = useState(() => new Date().toISOString().slice(0, 10));
+  const [newViewFile, setNewViewFile] = useState(null);
+  const [uploadingView, setUploadingView] = useState(false);
 
   useEffect(() => {
     api.getMasterDropdowns()
@@ -276,6 +283,9 @@ export default function TextualSearch({ userRole = "" }) {
       creative_designer: prod.creative_designer || "",
       concept_designer_1: prod.concept_designer_1 || "",
       concept_designer_2: prod.concept_designer_2 || "",
+      design_brief_name: prod.design_brief_name || "",
+      reference_sketch_number: prod.reference_sketch_number || "",
+      reference_style_number: prod.reference_style_number || "",
       main_category: prod.main_category || "Ring",
       categories: prod.categories || [],
       subcategory_1: prod.subcategory_1 || [],
@@ -295,14 +305,12 @@ export default function TextualSearch({ userRole = "" }) {
       is_exclusive: prod.is_exclusive ?? false,
       collection: prod.collection || "",
       remarks: prod.remarks || "",
-      assets: prod.assets || {
-        side_view: false,
-        three_d: false,
-        coral_view: false,
-        cad: false,
-        final_photo: false,
-      },
+      
     });
+    setProductViews([]);
+    api.getProductViews(prod.metadata_id)
+      .then((rows) => setProductViews(rows || []))
+      .catch(() => setProductViews([]));
   };
 
   const handleSaveEdit = async () => {
@@ -329,6 +337,41 @@ export default function TextualSearch({ userRole = "" }) {
       setIsSaving(false);
     }
   };
+
+  const handleUploadNewView = async () => {
+    if (!editingProduct || !newViewFile || newViewTypes.length === 0) {
+      alert("Select an image file and at least one view type.");
+      return;
+    }
+    setUploadingView(true);
+    try {
+      await api.uploadViewDirect({
+        product_metadata_id: editingProduct.metadata_id,
+        view_types: newViewTypes,
+        designer: newViewDesigner,
+        view_date: newViewDate,
+        file: newViewFile,
+      });
+      setNewViewFile(null);
+      const updated = await api.getProductViews(editingProduct.metadata_id);
+      setProductViews(updated || []);
+    } catch (err) {
+      alert("Error uploading view: " + err.message);
+    } finally {
+      setUploadingView(false);
+    }
+  };
+
+  const handleDeleteView = async (view) => {
+    if (!window.confirm(`Delete ${view.view_types.join(", ")} v${view.version}?`)) return;
+    try {
+      await api.deleteProductView(view.id);
+      setProductViews((prev) => prev.filter((v) => v.id !== view.id));
+    } catch (err) {
+      alert("Error deleting view: " + err.message);
+    }
+  };
+
 
   const setFilter = (key, value) =>
     setDraftFilters((prev) => ({ ...prev, [key]: value }));
@@ -835,6 +878,126 @@ export default function TextualSearch({ userRole = "" }) {
                 dropdowns={dropdowns}
                 isEditMode={true}
               />
+
+              <div className="mt-4 rounded-2xl border border-slate-200 bg-slate-50 p-4 space-y-3">
+                <span className="text-[10px] font-bold uppercase tracking-wider text-slate-500 block">
+                  Views & Reference Photos ({productViews.length})
+                </span>
+
+                {/* Existing views grid */}
+                <div className="grid grid-cols-2 sm:grid-cols-4 md:grid-cols-5 gap-3">
+                  {productViews.map((v) => (
+                    <div
+                      key={v.id}
+                      className="rounded-xl border border-slate-200 bg-white p-2 flex flex-col gap-1.5"
+                    >
+                      <div className="h-24 bg-slate-50 rounded-lg flex items-center justify-center overflow-hidden">
+                        <img
+                          src={getImageUrl(v.image_url)}
+                          alt={v.image_name}
+                          className="max-h-full max-w-full object-contain"
+                        />
+                      </div>
+                      <div className="text-[10px] leading-tight">
+                        <div className="font-bold text-slate-800 truncate">
+                          {v.view_types.join(" + ")} {v.is_primary ? "(Primary)" : `v${v.version}`}
+                        </div>
+                        <div className="text-slate-500 truncate">
+                          {v.designer || "—"} • {v.view_date || ""}
+                        </div>
+                      </div>
+                      {!v.is_primary && (
+                        <button
+                          type="button"
+                          onClick={() => handleDeleteView(v)}
+                          className="text-[10px] font-bold text-rose-600 hover:bg-rose-50 border border-rose-200 rounded-lg py-0.5 transition"
+                        >
+                          Delete
+                        </button>
+                      )}
+                    </div>
+                  ))}
+                </div>
+
+                {/* Upload new view / reference */}
+                <div className="pt-3 border-t border-slate-200 grid grid-cols-1 md:grid-cols-4 gap-2 items-end">
+                  <div className="md:col-span-2">
+                    <label className="block text-[10px] font-bold text-slate-700 mb-1">
+                      View Type(s) / Reference
+                    </label>
+                    <div className="flex flex-wrap gap-1">
+                      {(dropdowns.view_types || ["Front View", "Top View", "Side View", "3D View", "Reference"]).map(
+                        (vt) => {
+                          const isRef = vt.toLowerCase() === "reference";
+                          const active = newViewTypes.includes(vt);
+                          return (
+                            <button
+                              key={vt}
+                              type="button"
+                              onClick={() => {
+                                if (isRef) return setNewViewTypes(["Reference"]);
+                                const withoutRef = newViewTypes.filter((x) => x.toLowerCase() !== "reference");
+                                setNewViewTypes(
+                                  withoutRef.includes(vt)
+                                    ? withoutRef.filter((x) => x !== vt)
+                                    : [...withoutRef, vt]
+                                );
+                              }}
+                              className={`px-2 py-0.5 rounded border text-[10px] font-bold transition ${
+                                active
+                                  ? isRef
+                                    ? "bg-amber-500 border-amber-500 text-white"
+                                    : "bg-blue-600 border-blue-600 text-white"
+                                  : "bg-white border-slate-200 text-slate-700"
+                              }`}
+                            >
+                              {vt}
+                            </button>
+                          );
+                        }
+                      )}
+                    </div>
+                  </div>
+
+                  <SearchableSelect
+                    label="Designer"
+                    options={dropdowns.active_designers || dropdowns.designers || []}
+                    value={newViewDesigner}
+                    onChange={setNewViewDesigner}
+                    placeholder="Select..."
+                  />
+
+                  <div>
+                    <label className="block text-[10px] font-bold text-slate-700 mb-1">Date</label>
+                    <input
+                      type="date"
+                      value={newViewDate}
+                      onChange={(e) => setNewViewDate(e.target.value)}
+                      className="w-full rounded border border-slate-300 px-2 py-1 text-xs bg-white outline-none"
+                    />
+                  </div>
+
+                  <div className="md:col-span-3">
+                    <input
+                      type="file"
+                      accept="image/*"
+                      onChange={(e) => setNewViewFile(e.target.files?.[0] || null)}
+                      className="text-xs text-slate-600"
+                    />
+                  </div>
+
+                  <button
+                    type="button"
+                    disabled={uploadingView || !newViewFile}
+                    onClick={handleUploadNewView}
+                    className="px-4 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold disabled:opacity-40"
+                  >
+                    {uploadingView ? "Uploading..." : "+ Upload View"}
+                  </button>
+                </div>
+              </div>
+
+
             </div>
 
             <div className="px-6 py-3 border-t border-slate-200 bg-white flex justify-end gap-2">

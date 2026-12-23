@@ -65,6 +65,15 @@ CUTS = ["Full - Brilliant", "Single", "Modified"]
 COLOUR_STONES = ["Ruby", "Sapphire", "Emerald", "amethyst", "citrine", "quartz"]
 MARKETS = ["AU", "UK", "EU", "FR", "USO", "USM", "ROW"]
 SETTING_TYPES = ["Prong", "Bezel", "Pave", "Channel", "Tension", "Halo", "Flush", "Invisible"]
+VIEW_TYPES = [
+    ("Front View", "fv"),
+    ("Top View", "tv"),
+    ("Side View", "sv"),
+    ("3D View", "3d"),
+    ("Reference", "ref"),
+]
+
+DESIGN_BRIEFS = []  # Add any starter brief names later, or manage them from Master Data
 
 # (short_code) - all seeded as is_active=True
 DESIGNERS = [
@@ -280,7 +289,17 @@ def seed():
         for code in DESIGNERS:
             if not db.query(models.Designer).filter_by(name=code).first():
                 db.add(models.Designer(name=code, is_active=True))
+        
+        print("Seeding view types...")
+        for vt_name, vt_code in VIEW_TYPES:
+            if not db.query(models.ViewType).filter_by(name=vt_name).first():
+                db.add(models.ViewType(name=vt_name, short_code=vt_code))
 
+        print("Seeding design briefs...")
+        for brief_name in DESIGN_BRIEFS:
+            if not db.query(models.DesignBrief).filter_by(name=brief_name).first():
+                db.add(models.DesignBrief(name=brief_name))
+        
         print("Seeding customers...")
         for cust_num, cust_name, cust_group in CUSTOMERS:
             if not db.query(models.Customer).filter_by(customer_number=cust_num).first():

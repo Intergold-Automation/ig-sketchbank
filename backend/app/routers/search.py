@@ -79,6 +79,9 @@ def search_products(filters: SearchFilters, db: Session = Depends(get_db)):
                 meta_model.customer_number.ilike(term),
                 meta_model.customer_name.ilike(term),
                 meta_model.customer_group.ilike(term),
+                meta_model.design_brief_name.ilike(term),
+                meta_model.reference_sketch_number.ilike(term),
+                meta_model.reference_style_number.ilike(term),
             )
         )
 
@@ -210,8 +213,10 @@ def search_products(filters: SearchFilters, db: Session = Depends(get_db)):
             "is_exclusive": meta.is_exclusive,
             "collection": meta.collection,
             "remarks": meta.remarks,
-            "assets": meta.assets or {},
-            "additional_photos": meta.additional_photos or {},
+            "design_brief_name": meta.design_brief_name,
+            "reference_sketch_number": meta.reference_sketch_number,
+            "reference_style_number": meta.reference_style_number,
+            "views_count": len(meta.views) if meta.views else 1,
             "review_status": meta.review_status or "NOT_REVIEWED",
             "image_url": f"/storage/cropped_products/{os.path.basename(cropped.cropped_image_path)}",
             "updated_at": meta.updated_at.isoformat() if meta.updated_at else None,

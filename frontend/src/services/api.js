@@ -194,6 +194,38 @@ export const api = {
     });
   },
 
+  attachViewFromQueue(data) {
+    return request("/api/metadata/views/attach-crop", {
+      method: "POST",
+      body: JSON.stringify(data),
+    });
+  },
+
+  uploadViewDirect({ product_metadata_id, view_types, designer = "", view_date = "", file }) {
+    const formData = new FormData();
+    formData.append("product_metadata_id", String(product_metadata_id));
+    formData.append("view_types", view_types.join(","));
+    formData.append("designer", designer);
+    if (view_date) formData.append("view_date", view_date);
+    formData.append("file", file);
+
+    return request("/api/metadata/views/upload", {
+      method: "POST",
+      body: formData,
+    });
+  },
+
+  getProductViews(metadataId) {
+    return request(`/api/metadata/products/${metadataId}/views`);
+  },
+
+  deleteProductView(viewId) {
+    return request(`/api/metadata/views/${viewId}`, {
+      method: "DELETE",
+    });
+  },
+  
+
   // --- 5. TEXTUAL SEARCH (replace existing searchProducts) ---
   searchProducts(filters = {}) {
     return request("/api/search/products", {

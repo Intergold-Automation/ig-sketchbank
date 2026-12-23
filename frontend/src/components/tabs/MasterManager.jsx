@@ -16,6 +16,8 @@ const MASTER_ENTITIES = [
   { key: "colour_stones", label: "Colour Stone" },
   { key: "markets", label: "Market" },
   { key: "setting_types", label: "Setting Type" },
+  { key: "view_types", label: "View Types (File Suffix Code)", hasShortCode: true },
+  { key: "design_briefs", label: "Design Brief Name" },
 ];
 
 export default function MasterManager() {

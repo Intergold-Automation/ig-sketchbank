@@ -9,14 +9,6 @@ const INITIATION_OPTIONS = {
 
 const GRADE_OPTIONS = ["Easy", "Medium", "Hard"];
 
-const ASSET_SLOTS = [
-  { key: "side_view", label: "Side View", icon: "📐" },
-  { key: "three_d", label: "3D View", icon: "🔮" },
-  { key: "coral_view", label: "Coral", icon: "📄" },
-  { key: "cad", label: "CAD (.3dm)", icon: "💻" },
-  { key: "final_photo", label: "Final Photo", icon: "📸" },
-];
-
 export function getTodayDateString() {
   const now = new Date();
   const yyyy = now.getFullYear();
@@ -61,6 +53,10 @@ export function getInitialMetadataForm(defaultMainCategory = "") {
     sketch_date: getTodayDateString(),
     grade: "",
     style_number: "",
+    design_brief_name: "",
+    reference_sketch_number: "",
+    reference_style_number: "",
+    view_types: ["Front View"],
     initiation_type: "Internal",
     initiation_trigger: "",
     creative_designer: "",
@@ -85,13 +81,6 @@ export function getInitialMetadataForm(defaultMainCategory = "") {
     is_exclusive: false,
     collection: "",
     remarks: "",
-    assets: {
-      side_view: false,
-      three_d: false,
-      coral_view: false,
-      cad: false,
-      final_photo: false,
-    },
   };
 }
 
@@ -103,7 +92,6 @@ function ChipGroup({
   onSelect,
   tone = "blue",
   size = "sm",
-  maxHeight = "",
   pill = false,
   badge = "",
 }) {
@@ -128,7 +116,7 @@ function ChipGroup({
           {badge && <span className="text-[9px] text-slate-400">{badge}</span>}
         </div>
       )}
-      <div className={`flex flex-wrap gap-1 ${maxHeight}`}>
+      <div className="flex flex-wrap gap-1">
         {options.map((opt) => (
           <button
             key={opt}
@@ -482,8 +470,57 @@ export default function MetadataForm({
                   onSelect={(g) => toggleSingle("grade", g)}
                 />
               </div>
+
+              {/* Design Brief Name (New Sketch & Edit Mode only) */}
+              <div className="pt-1 border-t border-slate-100">
+                <SearchableSelect
+                  label="Design Brief Name"
+                  options={dropdowns.design_briefs || []}
+                  value={formData.design_brief_name || ""}
+                  onChange={(val) => setField("design_brief_name", val)}
+                  placeholder="Select design brief..."
+                />
+              </div>
             </>
           )}
+
+          {/* Photo View Type(s) (Ingestion only, both Backlog & New Sketch) */}
+          {!isEditMode && (
+            <div className="pt-1 border-t border-slate-100">
+              <ChipGroup
+                label="Photo View Type(s)"
+                badge={`${(formData.view_types || []).length} selected`}
+                options={(
+                  dropdowns.view_types || ["Front View", "Top View", "Side View", "3D View"]
+                ).filter((v) => v.toLowerCase() !== "reference")}
+                selected={formData.view_types || ["Front View"]}
+                onSelect={(vt) => {
+                  const current = formData.view_types || [];
+                  if (current.includes(vt) && current.length === 1) return;
+                  toggleMulti("view_types", vt);
+                }}
+                size="xs"
+              />
+            </div>
+          )}
+
+          {/* Reference Sketch # & Reference Style # (Both Backlog & New Sketch) */}
+          <div className="grid grid-cols-2 gap-2 pt-1 border-t border-slate-100">
+            <SearchableSelect
+              label="Reference Sketch #"
+              options={dropdowns.existing_sketch_numbers || []}
+              value={formData.reference_sketch_number || ""}
+              onChange={(val) => setField("reference_sketch_number", val)}
+              placeholder="Search existing sketch..."
+            />
+            <SearchableSelect
+              label="Reference Style #"
+              options={dropdowns.existing_style_numbers || []}
+              value={formData.reference_style_number || ""}
+              onChange={(val) => setField("reference_style_number", val)}
+              placeholder="Search existing style..."
+            />
+          </div>
 
           {/* Backlog Mode: CON1 only */}
           {isBacklog ? (
@@ -680,7 +717,6 @@ export default function MetadataForm({
             selected={formData.categories}
             onSelect={(cat) => toggleMulti("categories", cat, 3)}
             pill
-            maxHeight="max-h-20 overflow-y-auto"
           />
 
           <div className="grid grid-cols-2 gap-2 pt-1 border-t border-slate-100">
@@ -691,7 +727,6 @@ export default function MetadataForm({
               onSelect={(s1) => toggleMulti("subcategory_1", s1, 3)}
               size="xs"
               pill
-              maxHeight="max-h-16 overflow-y-auto"
             />
             <ChipGroup
               label="Subcategory 2"
@@ -700,7 +735,6 @@ export default function MetadataForm({
               onSelect={(s2) => toggleMulti("subcategory_2", s2, 3)}
               size="xs"
               pill
-              maxHeight="max-h-16 overflow-y-auto"
             />
           </div>
         </div>
@@ -779,7 +813,6 @@ export default function MetadataForm({
               selected={formData.shapes}
               onSelect={(s) => toggleMulti("shapes", s)}
               size="xs"
-              maxHeight="max-h-14 overflow-y-auto"
             />
             <ChipGroup
               label={`Cut (${(formData.cuts || []).length})`}
@@ -787,7 +820,6 @@ export default function MetadataForm({
               selected={formData.cuts}
               onSelect={(c) => toggleMulti("cuts", c)}
               size="xs"
-              maxHeight="max-h-14 overflow-y-auto"
             />
             <ChipGroup
               label={`Stones (${(formData.colour_stones || []).length})`}
@@ -796,59 +828,9 @@ export default function MetadataForm({
               onSelect={(cs) => toggleMulti("colour_stones", cs)}
               tone="rose"
               size="xs"
-              maxHeight="max-h-14 overflow-y-auto"
             />
           </div>
         </div>
-
-        {/* Production File Attachment Flags (New Sketch & Edit Mode) */}
-        {!isBacklog && (
-          <div className="rounded-xl border border-slate-200 bg-white p-3 shadow-xs">
-            <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400 block mb-2">
-              6. Production File Attachments
-            </span>
-
-            <div className="grid grid-cols-5 gap-1.5">
-              {ASSET_SLOTS.map((slot) => {
-                const isUploaded = !!formData.assets?.[slot.key];
-                return (
-                  <button
-                    key={slot.key}
-                    type="button"
-                    onClick={() =>
-                      setFormData((prev) => ({
-                        ...prev,
-                        assets: {
-                          ...(prev.assets || {}),
-                          [slot.key]: !isUploaded,
-                        },
-                      }))
-                    }
-                    className={`p-1.5 rounded-lg border text-center transition flex flex-col items-center justify-center gap-0.5 ${
-                      isUploaded
-                        ? "bg-emerald-50 border-emerald-300 text-emerald-800 shadow-xs"
-                        : "bg-slate-50 border-slate-200 text-slate-600 hover:border-rose-300 hover:bg-rose-50/40"
-                    }`}
-                  >
-                    <span className="text-sm">{slot.icon}</span>
-                    <span className="text-[9px] font-bold truncate block w-full">
-                      {slot.label}
-                    </span>
-                    <span
-                      className={`text-[8px] font-bold px-1 rounded-full ${
-                        isUploaded
-                          ? "bg-emerald-200 text-emerald-900"
-                          : "text-slate-400"
-                      }`}
-                    >
-                      {isUploaded ? "✓ Attached" : "+ Add"}
-                    </span>
-                  </button>
-                );
-              })}
-            </div>
-          </div>
-        )}
       </div>
     </div>
   );

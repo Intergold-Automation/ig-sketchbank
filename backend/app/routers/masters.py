@@ -24,6 +24,8 @@ ENTITY_MAP = {
     "customers": models.Customer,
     "markets": models.Market,
     "setting_types": models.SettingType,
+    "view_types": models.ViewType,
+    "design_briefs": models.DesignBrief,
 }
 
 
