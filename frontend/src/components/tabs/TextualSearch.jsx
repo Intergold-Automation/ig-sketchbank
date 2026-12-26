@@ -1,6 +1,15 @@
 // frontend/src/components/tabs/TextualSearch.jsx
 import React, { useState, useEffect, useMemo, useRef } from "react";
-import { Search, SlidersHorizontal, RotateCcw, X, Check, Sparkles } from "lucide-react";
+import {
+  Search,
+  SlidersHorizontal,
+  RotateCcw,
+  X,
+  Check,
+  Sparkles,
+  Upload,
+  ImagePlus,
+} from "lucide-react";
 import { api, getImageUrl } from "../../services/api";
 import ProductCard from "../common/ProductCard";
 import MetadataForm from "../common/MetadataForm";
@@ -91,11 +100,13 @@ export default function TextualSearch({ userRole = "" }) {
   const [isSaving, setIsSaving] = useState(false);
   const [saveSuccess, setSaveSuccess] = useState(false);
   const [productViews, setProductViews] = useState([]);
-  const [newViewTypes, setNewViewTypes] = useState(["Side View"]);
+  const [newViewTypes, setNewViewTypes] = useState([]);
   const [newViewDesigner, setNewViewDesigner] = useState("");
   const [newViewDate, setNewViewDate] = useState(() => new Date().toISOString().slice(0, 10));
   const [newViewFile, setNewViewFile] = useState(null);
+  const [newViewPreview, setNewViewPreview] = useState(null);
   const [uploadingView, setUploadingView] = useState(false);
+  const newViewFileRef = useRef(null);
 
   useEffect(() => {
     api.getMasterDropdowns()
@@ -268,6 +279,21 @@ export default function TextualSearch({ userRole = "" }) {
     }
   };
 
+
+  const selectNewViewFile = (file) => {
+    if (!file) return;
+    if (newViewPreview) URL.revokeObjectURL(newViewPreview);
+    setNewViewFile(file);
+    setNewViewPreview(URL.createObjectURL(file));
+  };
+
+  const clearNewViewFile = () => {
+    if (newViewPreview) URL.revokeObjectURL(newViewPreview);
+    setNewViewFile(null);
+    setNewViewPreview(null);
+    if (newViewFileRef.current) newViewFileRef.current.value = "";
+  };
+  
   // --- EDIT MODAL ---
   const openEditModal = (prod) => {
     setEditingProduct(prod);
@@ -308,6 +334,10 @@ export default function TextualSearch({ userRole = "" }) {
       
     });
     setProductViews([]);
+    setNewViewTypes([]);
+    setNewViewDesigner("");
+    setNewViewDate(new Date().toISOString().slice(0, 10));
+    clearNewViewFile();
     api.getProductViews(prod.metadata_id)
       .then((rows) => setProductViews(rows || []))
       .catch(() => setProductViews([]));
@@ -352,7 +382,8 @@ export default function TextualSearch({ userRole = "" }) {
         view_date: newViewDate,
         file: newViewFile,
       });
-      setNewViewFile(null);
+      clearNewViewFile();
+      setNewViewTypes([]);
       const updated = await api.getProductViews(editingProduct.metadata_id);
       setProductViews(updated || []);
     } catch (err) {
@@ -879,12 +910,12 @@ export default function TextualSearch({ userRole = "" }) {
                 isEditMode={true}
               />
 
+              {/* Existing Views Gallery */}
               <div className="mt-4 rounded-2xl border border-slate-200 bg-slate-50 p-4 space-y-3">
                 <span className="text-[10px] font-bold uppercase tracking-wider text-slate-500 block">
                   Views & Reference Photos ({productViews.length})
                 </span>
 
-                {/* Existing views grid */}
                 <div className="grid grid-cols-2 sm:grid-cols-4 md:grid-cols-5 gap-3">
                   {productViews.map((v) => (
                     <div
@@ -918,82 +949,176 @@ export default function TextualSearch({ userRole = "" }) {
                     </div>
                   ))}
                 </div>
+              </div>
 
-                {/* Upload new view / reference */}
-                <div className="pt-3 border-t border-slate-200 grid grid-cols-1 md:grid-cols-4 gap-2 items-end">
-                  <div className="md:col-span-2">
-                    <label className="block text-[10px] font-bold text-slate-700 mb-1">
-                      View Type(s) / Reference
-                    </label>
-                    <div className="flex flex-wrap gap-1">
-                      {(dropdowns.view_types || ["Front View", "Top View", "Side View", "3D View", "Reference"]).map(
-                        (vt) => {
-                          const isRef = vt.toLowerCase() === "reference";
-                          const active = newViewTypes.includes(vt);
-                          return (
-                            <button
-                              key={vt}
-                              type="button"
-                              onClick={() => {
-                                if (isRef) return setNewViewTypes(["Reference"]);
-                                const withoutRef = newViewTypes.filter((x) => x.toLowerCase() !== "reference");
-                                setNewViewTypes(
-                                  withoutRef.includes(vt)
-                                    ? withoutRef.filter((x) => x !== vt)
-                                    : [...withoutRef, vt]
-                                );
-                              }}
-                              className={`px-2 py-0.5 rounded border text-[10px] font-bold transition ${
-                                active
-                                  ? isRef
-                                    ? "bg-amber-500 border-amber-500 text-white"
-                                    : "bg-blue-600 border-blue-600 text-white"
-                                  : "bg-white border-slate-200 text-slate-700"
-                              }`}
-                            >
-                              {vt}
-                            </button>
-                          );
-                        }
-                      )}
-                    </div>
+              {/* Add New View / Reference Card */}
+              <div className="mt-4 rounded-2xl border border-slate-200 bg-white shadow-xs overflow-hidden">
+                {/* Header */}
+                <div className="px-4 py-3 bg-slate-50 border-b border-slate-200 flex items-center gap-2.5">
+                  <div className="w-7 h-7 rounded-lg bg-emerald-100 text-emerald-700 flex items-center justify-center shrink-0">
+                    <ImagePlus className="w-4 h-4" />
                   </div>
-
-                  <SearchableSelect
-                    label="Designer"
-                    options={dropdowns.active_designers || dropdowns.designers || []}
-                    value={newViewDesigner}
-                    onChange={setNewViewDesigner}
-                    placeholder="Select..."
-                  />
-
                   <div>
-                    <label className="block text-[10px] font-bold text-slate-700 mb-1">Date</label>
-                    <input
-                      type="date"
-                      value={newViewDate}
-                      onChange={(e) => setNewViewDate(e.target.value)}
-                      className="w-full rounded border border-slate-300 px-2 py-1 text-xs bg-white outline-none"
-                    />
+                    <h4 className="text-xs font-bold text-slate-800">
+                      Add New Image View / Reference
+                    </h4>
+                    <p className="text-[10px] text-slate-500">
+                      Upload an extra angle (Top, Side, 3D) or a reference photo for this sketch.
+                    </p>
                   </div>
+                </div>
 
-                  <div className="md:col-span-3">
+                {/* Body */}
+                <div className="p-4 grid grid-cols-1 md:grid-cols-12 gap-4 items-start">
+                  {/* Left: Styled File Chooser */}
+                  <div className="md:col-span-5">
+                    <label className="block text-[10px] font-bold text-slate-700 mb-1.5">
+                      1. Choose Image File
+                    </label>
                     <input
+                      ref={newViewFileRef}
                       type="file"
                       accept="image/*"
-                      onChange={(e) => setNewViewFile(e.target.files?.[0] || null)}
-                      className="text-xs text-slate-600"
+                      className="hidden"
+                      onChange={(e) => selectNewViewFile(e.target.files?.[0])}
                     />
+
+                    {newViewPreview ? (
+                      <div className="border border-emerald-200 bg-emerald-50/40 rounded-xl p-2.5 flex items-center gap-3">
+                        <img
+                          src={newViewPreview}
+                          alt="Selected preview"
+                          className="w-16 h-16 rounded-lg bg-white border border-slate-200 object-contain shrink-0"
+                        />
+                        <div className="min-w-0 flex-1">
+                          <p className="text-xs font-bold text-slate-800 truncate">
+                            {newViewFile?.name}
+                          </p>
+                          <p className="text-[10px] text-slate-500 mt-0.5">
+                            {newViewFile ? `${(newViewFile.size / 1024).toFixed(1)} KB` : ""}
+                          </p>
+                          <div className="flex items-center gap-2 mt-1.5">
+                            <button
+                              type="button"
+                              onClick={() => newViewFileRef.current?.click()}
+                              className="text-[10px] font-bold text-blue-600 hover:underline"
+                            >
+                              Change file
+                            </button>
+                            <span className="text-slate-300">•</span>
+                            <button
+                              type="button"
+                              onClick={clearNewViewFile}
+                              className="text-[10px] font-bold text-rose-600 hover:underline"
+                            >
+                              Remove
+                            </button>
+                          </div>
+                        </div>
+                      </div>
+                    ) : (
+                      <div
+                        onClick={() => newViewFileRef.current?.click()}
+                        onDragOver={(e) => e.preventDefault()}
+                        onDrop={(e) => {
+                          e.preventDefault();
+                          selectNewViewFile(e.dataTransfer.files?.[0]);
+                        }}
+                        className="border-2 border-dashed border-slate-200 hover:border-blue-500 hover:bg-blue-50/30 rounded-xl p-5 text-center cursor-pointer transition bg-slate-50/60"
+                      >
+                        <Upload className="w-5 h-5 text-slate-400 mx-auto mb-1.5" />
+                        <p className="text-xs font-bold text-slate-700">
+                          Click to browse or drag & drop
+                        </p>
+                        <p className="text-[10px] text-slate-400 mt-0.5">
+                          PNG, JPG, JPEG image files
+                        </p>
+                      </div>
+                    )}
                   </div>
 
-                  <button
-                    type="button"
-                    disabled={uploadingView || !newViewFile}
-                    onClick={handleUploadNewView}
-                    className="px-4 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold disabled:opacity-40"
-                  >
-                    {uploadingView ? "Uploading..." : "+ Upload View"}
-                  </button>
+                  {/* Right: View Type, Designer, Date & Upload Button */}
+                  <div className="md:col-span-7 space-y-3">
+                    <div>
+                      <div className="flex items-center justify-between mb-1.5">
+                        <label className="block text-[10px] font-bold text-slate-700">
+                          2. Select View Type(s) / Reference
+                        </label>
+                        {newViewTypes.length === 0 && (
+                          <span className="text-[10px] font-medium text-amber-600">
+                            Required
+                          </span>
+                        )}
+                      </div>
+                      <div className="flex flex-wrap gap-1.5">
+                        {(dropdowns.view_types || ["Front View", "Top View", "Side View", "3D View", "Reference"]).map(
+                          (vt) => {
+                            const isRef = vt.toLowerCase() === "reference";
+                            const active = newViewTypes.includes(vt);
+                            return (
+                              <button
+                                key={vt}
+                                type="button"
+                                onClick={() => {
+                                  if (isRef) return setNewViewTypes(active ? [] : ["Reference"]);
+                                  const withoutRef = newViewTypes.filter(
+                                    (x) => x.toLowerCase() !== "reference"
+                                  );
+                                  setNewViewTypes(
+                                    withoutRef.includes(vt)
+                                      ? withoutRef.filter((x) => x !== vt)
+                                      : [...withoutRef, vt]
+                                  );
+                                }}
+                                className={`px-2.5 py-1 rounded-lg border text-[11px] font-bold transition ${
+                                  active
+                                    ? isRef
+                                      ? "bg-amber-500 border-amber-500 text-white shadow-xs"
+                                      : "bg-blue-600 border-blue-600 text-white shadow-xs"
+                                    : "bg-white border-slate-200 text-slate-700 hover:border-slate-300"
+                                }`}
+                              >
+                                {vt}
+                              </button>
+                            );
+                          }
+                        )}
+                      </div>
+                    </div>
+
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                      <SearchableSelect
+                        label="3. Designer"
+                        options={dropdowns.active_designers || dropdowns.designers || []}
+                        value={newViewDesigner}
+                        onChange={setNewViewDesigner}
+                        placeholder="Select designer..."
+                      />
+                      <div>
+                        <label className="block text-[10px] font-bold text-slate-700 mb-1">
+                          Date
+                        </label>
+                        <input
+                          type="date"
+                          value={newViewDate}
+                          onChange={(e) => setNewViewDate(e.target.value)}
+                          className="w-full rounded-lg border border-slate-300 px-2.5 py-1.5 text-xs bg-white outline-none focus:border-blue-500"
+                        />
+                      </div>
+                    </div>
+
+                    <div className="pt-1 flex justify-end">
+                      <button
+                        type="button"
+                        disabled={uploadingView || !newViewFile || newViewTypes.length === 0}
+                        onClick={handleUploadNewView}
+                        className="px-5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold shadow-xs transition disabled:opacity-40 disabled:cursor-not-allowed flex items-center gap-1.5"
+                      >
+                        <Upload className="w-3.5 h-3.5" />
+                        {uploadingView ? "Uploading..." : "+ Upload View"}
+                      </button>
+                    </div>
+                  </div>
                 </div>
               </div>
 
